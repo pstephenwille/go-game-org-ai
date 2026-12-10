@@ -14,6 +14,10 @@ These rules apply in every repo. Where a repo's CLAUDE.md or the user's instruct
 - **Small and focused:** Keep functions short and flat, using early returns, at a single level of abstraction.
 - **DRY and YAGNI:** Remove duplicated logic, but build no speculative abstractions.
 
+## Domain Language
+
+- **Look up before naming:** Before naming a domain concept in code, contracts or docs, look it up with the `domain` MCP server's `look_up_term`. Check new public names with `check_wording`, and judge its findings in context.
+
 ## Code Hygiene
 
 - **Comments:** Write no inline comments. Express the comment as a well-named variable or function. Use doc blocks only to explain *why* a non-obvious decision was made.

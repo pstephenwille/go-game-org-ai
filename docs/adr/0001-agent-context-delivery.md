@@ -25,7 +25,7 @@ This repo is the org's, separate from any personal agent configuration. Personal
 - The rules file is capped at 10,000 characters of hook output; anything longer becomes a skill.
 - Each repo commits `.claude/settings.json` naming this marketplace and enabling `core`, and each clone still needs one `claude plugin install --scope project`.
 - Marketplace auto-update is off by default, so a rule change reaches repos only after a version bump and an update.
-- Each consumer repo commits a `.mcp.json` that starts the domain MCP server, and Claude Code asks for approval the first time it runs in a repo.
+- Claude Code starts the domain MCP server itself in every session where `core` is enabled; repos configure nothing.
 - Repos without Node, such as a Rust repo, still need Node available to run the server.
 - A change to the domain-package layout is a breaking change for every domain repo; the server supports more than one layout version while domains migrate.
 - Third-party skills that assume their own layout, such as a domain-modeling skill expecting `src/<context>/GLOSSARY.md`, are replaced by org skills that encode the org layout.
