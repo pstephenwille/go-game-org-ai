@@ -33,6 +33,7 @@ These rules apply in every repo. Where a repo's CLAUDE.md or the user's instruct
 
 ## Workflow and Testing
 
+- **TDD:** Build one behavior at a time. Write a test and see it fail for the expected reason, write just enough code to pass it, then refactor with the tests green. Never write code first and add its tests afterward.
 - **Tests:** Verify behavior and edge cases, not implementation details. Keep tests fast, deterministic and independent.
 - **Scope:** Make minimal, targeted changes. Refactor adjacent code only when it blocks a clean implementation.
 - **Verification:** Run the repo's test suite and linter before calling a task complete.

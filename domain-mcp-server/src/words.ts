@@ -40,7 +40,6 @@ export function isSameTerm(left: string, right: string): boolean {
   return normalized(left) === normalized(right);
 }
 
-/** Positions in `words` where the phrase starts. */
 export function findPhrase(words: Word[], phrase: Word[]): number[] {
   if (phrase.length === 0) return [];
   return words
