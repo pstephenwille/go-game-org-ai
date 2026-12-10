@@ -1,0 +1,20 @@
+name: Validate domain package
+description: Fails when a domain package does not match the layout version it declares
+inputs:
+  directory:
+    description: The domain package's directory
+    default: .
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Install the checks
+      shell: bash
+      run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../../domain-checks"
+    - name: Validate the domain package
+      shell: bash
+      env:
+        DOMAIN_DIRECTORY: ${{ inputs.directory }}
+      run: node "$GITHUB_ACTION_PATH/../../domain-checks/src/validate-domain-cli.ts" "$DOMAIN_DIRECTORY"

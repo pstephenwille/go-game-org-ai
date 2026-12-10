@@ -1,0 +1,16 @@
+asyncapi: 3.0.0
+info:
+  title: Orders events
+  version: 1.0.0
+channels:
+  orders:
+    address: orders
+    messages:
+      OrderPlaced:
+        payload:
+          $ref: ./schemas/order.schema.json
+operations:
+  announceOrder:
+    action: send
+    channel:
+      $ref: "#/channels/orders"

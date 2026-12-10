@@ -1,0 +1,52 @@
+# Domain Package Layout, Version 1
+
+Every domain repo publishes one package with this layout. The org owns the layout; each domain owns the content. The `validate-domain` action enforces it.
+
+| Path | Required | Content |
+|---|---|---|
+| `domain.json` | Yes | The manifest, described below |
+| `GLOSSARY-MAP.md` | Yes | Links to each context's glossary |
+| `contexts/<context>/GLOSSARY.md` | Yes | The context's terms, described below |
+| `contexts/<context>/model.yaml` | No | The context's formal model |
+| `contracts/<context>/openapi.yaml` | No | Requests the context's service answers, in OpenAPI 3.1 |
+| `contracts/<context>/asyncapi.yaml` | No | Events the context's service sends or receives, in AsyncAPI 3.0 |
+| `contracts/<context>/schemas/<name>.schema.json` | No | JSON Schema 2020-12 shared by contracts and fixtures. Names are unique across contexts. |
+| `fixtures/<name>/*.json` | No | Example records, each valid against the schema named `<name>` |
+| `docs/adr/NNNN-title.md` | No | Decisions, with unique numbers |
+
+Every directory under `contexts/` and `contracts/` is a context the manifest declares.
+
+## Manifest
+
+```json
+{
+  "name": "go-game",
+  "layoutVersion": 1,
+  "contexts": [{ "name": "gameplay", "subdomain": "core" }]
+}
+```
+
+`subdomain` is `core`, `supporting` or `generic`. List only contexts the domain defines itself; a bought-in service has no glossary and is not listed.
+
+## Glossary entries
+
+```markdown
+**Term**:
+Its natural-language definition.
+_Avoid_: Words not to use for it, separated by commas
+```
+
+## Using the checks
+
+```yaml
+- uses: pstephenwille/go-game-org-ai/actions/validate-domain@v0.2.0
+- uses: pstephenwille/go-game-org-ai/actions/check-breaking-changes@v0.2.0
+  with:
+    token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+`check-breaking-changes` compares contracts with the latest published version. A breaking change must raise the minor version before 1.0.0, and the major version after.
+
+## Changing the layout
+
+A change that invalidates an existing package needs a new layout version. Keep supporting the old one until every domain repo has moved.
