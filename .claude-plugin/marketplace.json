@@ -1,0 +1,12 @@
+{
+  "name": "go-game-org-ai",
+  "owner": { "name": "go-game" },
+  "metadata": { "description": "Org-wide agent rules and skills" },
+  "plugins": [
+    {
+      "name": "core",
+      "source": "./plugins/core",
+      "description": "Always-on engineering rules for every repo"
+    }
+  ]
+}

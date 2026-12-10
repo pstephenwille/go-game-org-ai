@@ -1,0 +1,6 @@
+{
+  "name": "core",
+  "version": "0.1.0",
+  "description": "Always-on engineering rules for every repo",
+  "author": { "name": "go-game" }
+}
