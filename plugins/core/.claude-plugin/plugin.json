@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Always-on engineering rules and domain term lookup for every repo",
   "author": { "name": "go-game" }
 }
