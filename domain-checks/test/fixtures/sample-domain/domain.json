@@ -1,0 +1,1 @@
+{ "name": "sample", "layoutVersion": 1, "contexts": [{ "name": "orders", "subdomain": "core" }] }

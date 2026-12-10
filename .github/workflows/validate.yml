@@ -27,3 +27,29 @@ jobs:
         run: |
           claude plugin validate .
           claude plugin validate plugins/core
+
+  domain-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: domain-checks
+      - name: Install oasdiff
+        run: scripts/install-oasdiff.sh "$RUNNER_TEMP/oasdiff"
+      - name: Lint, typecheck and test
+        working-directory: domain-checks
+        env:
+          OASDIFF_BIN: ${{ runner.temp }}/oasdiff/oasdiff
+        run: |
+          npm run check
+          npm run typecheck
+          npm test
+      - name: Run the validate-domain action on the sample domain
+        uses: ./actions/validate-domain
+        with:
+          directory: domain-checks/test/fixtures/sample-domain

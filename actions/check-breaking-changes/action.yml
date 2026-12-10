@@ -1,0 +1,30 @@
+name: Check breaking changes
+description: Fails when contracts break compatibility with the latest published version and the package version does not signal it
+inputs:
+  directory:
+    description: The domain package's directory
+    default: .
+  token:
+    description: A token that can read the published package
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        registry-url: https://npm.pkg.github.com
+        scope: "@${{ github.repository_owner }}"
+    - name: Install the checks
+      shell: bash
+      run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../../domain-checks" --registry https://registry.npmjs.org
+    - name: Install oasdiff
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-oasdiff.sh" "$RUNNER_TEMP/oasdiff"
+    - name: Compare with the latest published version
+      shell: bash
+      env:
+        DOMAIN_DIRECTORY: ${{ inputs.directory }}
+        NODE_AUTH_TOKEN: ${{ inputs.token }}
+        OASDIFF_BIN: ${{ runner.temp }}/oasdiff/oasdiff
+      run: node "$GITHUB_ACTION_PATH/../../domain-checks/src/check-breaking-changes-cli.ts" "$DOMAIN_DIRECTORY"
