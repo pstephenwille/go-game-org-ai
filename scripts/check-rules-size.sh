@@ -2,7 +2,8 @@
 set -euo pipefail
 
 readonly MAX_HOOK_OUTPUT_CHARACTERS=10000
-readonly RULES_FILE="$(dirname "$0")/../plugins/core/rules/org-rules.md"
+RULES_FILE="$(dirname "$0")/../plugins/core/rules/org-rules.md"
+readonly RULES_FILE
 
 rules_size="$(LC_ALL=C.UTF-8 wc -m < "$RULES_FILE")"
 
