@@ -28,6 +28,29 @@ jobs:
           claude plugin validate .
           claude plugin validate plugins/core
 
+  domain-mcp-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: domain-mcp-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Lint, typecheck and test
+        run: |
+          npm run check
+          npm run typecheck
+          npm test
+      - name: Check that the committed build matches its source
+        run: |
+          npm run build
+          git diff --exit-code --stat -- ../plugins/core/servers
+
   domain-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10

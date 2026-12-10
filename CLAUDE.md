@@ -7,6 +7,7 @@ The org's Claude Code plugin marketplace. `plugins/core` is enabled in every rep
 - Validate: `claude plugin validate . && claude plugin validate plugins/core`
 - Check the rules file size: `scripts/check-rules-size.sh`
 - Test the domain checks: in `domain-checks`, `npm run check && npm run typecheck && npm test` (needs `oasdiff`; `scripts/install-oasdiff.sh <dir>` and set `OASDIFF_BIN`)
+- Test the domain MCP server: in `domain-mcp-server`, `npm run check && npm run typecheck && npm run build && npm test`
 - Try a plugin change without publishing: from another repo, `claude --plugin-dir ~/projects/go-game-org-ai/plugins/core`
 
 ## Boundaries
@@ -14,5 +15,6 @@ The org's Claude Code plugin marketplace. `plugins/core` is enabled in every rep
 - Add only what the org owns. A skill about one repo belongs in that repo; a skill about using a library belongs in that library's package. See `docs/adr/0001-agent-context-delivery.md`.
 - `plugins/core/rules/org-rules.md` costs context in every session and is capped at 10,000 characters. Put task-specific guidance in a skill.
 - Bump `version` in `plugins/core/.claude-plugin/plugin.json` with every change to `core`; repos don't receive it otherwise.
-- Domain repos pin `actions/` by version tag, so tag a release after changing `actions/` or `domain-checks/`. The layout they enforce is in `docs/domain-package-layout.md`; keep the two in step.
+- `plugins/core/servers/domain.js` is built from `domain-mcp-server/`. Never edit it; run `npm run build` and commit the result.
+- Domain repos pin `actions/` by version tag, so tag a release after changing `actions/` or `domain-checks/`. The layout they enforce is in `docs/domain-package-layout.md`; keep it, `domain-checks/` and `domain-mcp-server/` in step.
 - Engineering terms are defined in `GLOSSARY.md`.
