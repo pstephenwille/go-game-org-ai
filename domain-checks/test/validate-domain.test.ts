@@ -120,3 +120,28 @@ test("a fixture without a schema is reported", async () => {
   writeFileSync(join(domain, "fixtures/refund/one.json"), "{}");
   await assertSingleProblem("fixtures/refund/one.json", /no usable schema/);
 });
+
+function requireUuidOrderIds(): void {
+  replaceInFile(
+    domain,
+    "contracts/orders/schemas/order.schema.json",
+    '"orderId": { "type": "string" }',
+    '"orderId": { "type": "string", "format": "uuid" }',
+  );
+}
+
+test("a fixture id that is not a UUID is reported when the schema requires one", async () => {
+  requireUuidOrderIds();
+  await assertSingleProblem("fixtures/order/one-line.json", /uuid/);
+});
+
+test("a fixture id that is a UUID is valid when the schema requires one", async () => {
+  requireUuidOrderIds();
+  replaceInFile(
+    domain,
+    "fixtures/order/one-line.json",
+    '"o-1"',
+    '"0b9f6a52-8f0e-4a57-9d0c-3f1f5f2f7c11"',
+  );
+  assert.deepEqual(await validateDomain(domain), []);
+});
