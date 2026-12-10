@@ -2,6 +2,7 @@ import { existsSync, globSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Ajv2020 } from "ajv/dist/2020.js";
+import ajvFormats from "ajv-formats";
 import { parseAsyncApi } from "./asyncapi.ts";
 import { type DomainContext, readManifest } from "./manifest.ts";
 import { lintOpenApi } from "./openapi.ts";
@@ -103,6 +104,7 @@ async function checkAsyncApi(domainDirectory: string): Promise<Problem[]> {
 
 function checkFixtures(domainDirectory: string): Problem[] {
   const ajv = new Ajv2020({ allErrors: true });
+  ajvFormats.default(ajv);
   const problems: Problem[] = [];
   const schemaUrls = new Map<string, string>();
 
