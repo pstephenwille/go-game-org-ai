@@ -7,7 +7,11 @@ Every domain repo publishes one package with this layout. The org owns the layou
 | `domain.json` | Yes | The manifest, described below |
 | `GLOSSARY-MAP.md` | Yes | Links to each context's glossary |
 | `contexts/<context>/GLOSSARY.md` | Yes | The context's terms, described below |
-| `contexts/<context>/model.yaml` | No | The context's formal model |
+| `contexts/<context>/model.ttl` | No | The context's module of the formal model, in Turtle |
+| `contexts/<context>/shapes.ttl` | No | SHACL rules the context's fixtures must follow |
+| `core-model.ttl` | No | The shared core of the formal model, aligning each module's terms to the upper ontology |
+| `governance-shapes.ttl` | No | SHACL rules every module of the formal model must follow |
+| `vendor/<ontology>/<version>/` | No | A pinned copy of an external ontology the model imports, with its license |
 | `contracts/<context>/openapi.yaml` | No | Requests the context's service answers, in OpenAPI 3.1 |
 | `contracts/<context>/asyncapi.yaml` | No | Events the context's service sends or receives, in AsyncAPI 3.0 |
 | `contracts/<context>/schemas/<name>.schema.json` | No | JSON Schema 2020-12 shared by contracts and fixtures. Names are unique across contexts. |
@@ -15,6 +19,10 @@ Every domain repo publishes one package with this layout. The org owns the layou
 | `docs/adr/NNNN-title.md` | No | Decisions, with unique numbers |
 
 Every directory under `contexts/` and `contracts/` is a context the manifest declares.
+
+## Formal model
+
+The formal model is the machine-readable counterpart of the glossaries, written in Turtle with OWL, SKOS and SHACL. Each term is defined once, in its owning context's module, and other modules reuse it by its IRI. The core holds only the alignments to the upper ontology, which is vendored at a pinned version so checks run offline and an upgrade is a reviewed change.
 
 ## Manifest
 
