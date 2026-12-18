@@ -39,13 +39,18 @@ _Avoid_: Words not to use for it, separated by commas
 ## Using the checks
 
 ```yaml
-- uses: pstephenwille/go-game-org-ai/actions/validate-domain@v0.2.0
-- uses: pstephenwille/go-game-org-ai/actions/check-breaking-changes@v0.2.0
+- uses: pstephenwille/go-game-org-ai/actions/validate-domain@v0.4.0
+- uses: pstephenwille/go-game-org-ai/actions/check-breaking-changes@v0.4.0
+  with:
+    token: ${{ secrets.GITHUB_TOKEN }}
+- uses: pstephenwille/go-game-org-ai/actions/check-glossary-changes@v0.4.0
   with:
     token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
 `check-breaking-changes` compares contracts with the latest published version. A breaking change must raise the minor version before 1.0.0, and the major version after.
+
+`check-glossary-changes` compares the glossaries with the latest published version. For each changed or removed term it lists the definitions that use the term's name or plural, so the reviewer knows which to reread. It is advice and never fails.
 
 ## Changing the layout
 
