@@ -12,6 +12,7 @@ const GLOSSARY_MAP_FILE = "GLOSSARY-MAP.md";
 const SCHEMA_SUFFIX = ".schema.json";
 const ADR_NAME = /^(\d{4})-[a-z0-9-]+\.md$/;
 const TERM_HEADING = /^\*\*[^*]+\*\*:$/m;
+const MAPPING_EXTENSION = /(\.d)?\.[jt]s$/;
 
 function subdirectories(path: string): string[] {
   if (!existsSync(path)) return [];
@@ -159,6 +160,24 @@ function checkFixtures(domainDirectory: string): Problem[] {
   return problems;
 }
 
+/** A mapping states one of its context's records in the formal model, so it is named after that record's schema. */
+function checkMappings(domainDirectory: string): Problem[] {
+  return globSync("contexts/*/mappings/*", { cwd: domainDirectory })
+    .sort()
+    .flatMap((file) => {
+      const context = basename(dirname(dirname(file)));
+      const name = basename(file).replace(MAPPING_EXTENSION, "");
+      const schema = `contracts/${context}/schemas/${name}${SCHEMA_SUFFIX}`;
+      if (existsSync(join(domainDirectory, schema))) return [];
+      return [
+        {
+          file,
+          reason: `is named after no schema named ${name} in contracts/${context}`,
+        },
+      ];
+    });
+}
+
 export async function validateDomain(
   domainDirectory: string,
 ): Promise<Problem[]> {
@@ -173,5 +192,6 @@ export async function validateDomain(
     ...checkOpenApi(domainDirectory),
     ...(await checkAsyncApi(domainDirectory)),
     ...checkFixtures(domainDirectory),
+    ...checkMappings(domainDirectory),
   ];
 }

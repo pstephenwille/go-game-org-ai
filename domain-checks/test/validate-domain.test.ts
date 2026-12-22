@@ -145,3 +145,23 @@ test("a fixture id that is a UUID is valid when the schema requires one", async 
   );
   assert.deepEqual(await validateDomain(domain), []);
 });
+
+function addMapping(context: string, name: string): void {
+  mkdirSync(join(domain, `contexts/${context}/mappings`), { recursive: true });
+  writeFileSync(join(domain, `contexts/${context}/mappings/${name}`), "");
+}
+
+for (const fileName of ["order.ts", "order.js", "order.d.ts"]) {
+  test(`a mapping ${fileName} named after a schema in its context is valid`, async () => {
+    addMapping("orders", fileName);
+    assert.deepEqual(await validateDomain(domain), []);
+  });
+}
+
+test("a mapping not named after a schema in its context is reported", async () => {
+  addMapping("orders", "refund.ts");
+  await assertSingleProblem(
+    "contexts/orders/mappings/refund.ts",
+    /no schema named refund in contracts\/orders/,
+  );
+});

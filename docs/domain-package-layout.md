@@ -9,6 +9,7 @@ Every domain repo publishes one package with this layout. The org owns the layou
 | `contexts/<context>/GLOSSARY.md` | Yes | The context's terms, described below |
 | `contexts/<context>/model.ttl` | No | The context's module of the formal model, in Turtle |
 | `contexts/<context>/shapes.ttl` | No | SHACL rules the context's fixtures must follow |
+| `contexts/<context>/mappings/<name>.ts` | No | Code that states a record of the schema `<name>`, from the context's contracts, in the context's module of the formal model. It is written in TypeScript and published compiled, as `<name>.js` and `<name>.d.ts` beside it. |
 | `core-model.ttl` | No | The shared core of the formal model, aligning each module's terms to the upper ontology |
 | `governance-shapes.ttl` | No | SHACL rules every module of the formal model must follow |
 | `vendor/<ontology>/<version>/` | No | A pinned copy of an external ontology the model imports, with its license |
