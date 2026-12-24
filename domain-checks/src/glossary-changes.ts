@@ -1,11 +1,13 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gt } from "semver";
 import {
   parseGlossary,
   type Term,
 } from "../../domain-mcp-server/src/glossary.ts";
 import { readManifest } from "./manifest.ts";
 import { formatProblem } from "./problem.ts";
+import type { PublishedPackage } from "./published-package.ts";
 
 export interface DefinitionsToReview {
   term: string;
@@ -15,22 +17,24 @@ export interface DefinitionsToReview {
 
 const REGULAR_EXPRESSION_SYNTAX = /[.*+?^${}()|[\]\\]/g;
 
-function readTerms(domainDirectory: string): Term[] {
+function glossaryPaths(domainDirectory: string): string[] {
   const manifest = readManifest(domainDirectory);
   if (Array.isArray(manifest)) {
     throw new Error(
       `Cannot read the glossaries in ${domainDirectory}:\n${manifest.map(formatProblem).join("\n")}`,
     );
   }
-  return manifest.contexts.flatMap((context) => {
-    const glossary = join(
-      domainDirectory,
-      "contexts",
-      context.name,
-      "GLOSSARY.md",
-    );
-    return parseGlossary(readFileSync(glossary, "utf8")).terms;
-  });
+  return manifest.contexts.map((context) =>
+    join("contexts", context.name, "GLOSSARY.md"),
+  );
+}
+
+function readTerms(domainDirectory: string): Term[] {
+  return glossaryPaths(domainDirectory).flatMap(
+    (glossary) =>
+      parseGlossary(readFileSync(join(domainDirectory, glossary), "utf8"))
+        .terms,
+  );
 }
 
 function pluralOf(name: string): string {
@@ -118,4 +122,21 @@ export function describeDefinitionsToReview(
     `Glossary changes since ${publishedVersion}. Reread the definitions that use each term:`,
     ...lines,
   ].join("\n");
+}
+
+/** Compares whole files, so new terms and words to avoid count as changes too. */
+export function findGlossariesWithoutNewVersion(
+  published: PublishedPackage,
+  candidate: PublishedPackage,
+): string[] {
+  if (gt(candidate.version, published.version)) return [];
+  return glossaryPaths(candidate.directory).filter((glossary) => {
+    const publishedGlossary = join(published.directory, glossary);
+    const candidateGlossary = join(candidate.directory, glossary);
+    return (
+      !existsSync(publishedGlossary) ||
+      readFileSync(publishedGlossary, "utf8") !==
+        readFileSync(candidateGlossary, "utf8")
+    );
+  });
 }
