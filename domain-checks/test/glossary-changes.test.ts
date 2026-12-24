@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, test } from "node:test";
 import {
   describeDefinitionsToReview,
   findDefinitionsToReview,
+  findGlossariesWithoutNewVersion,
 } from "../src/glossary-changes.ts";
 import { copySampleDomain } from "./sample-domain.ts";
 
@@ -142,5 +143,60 @@ describe("The review list is reported for the pull request's reviewer", () => {
       describeDefinitionsToReview("0.17.0", []),
       "No glossary definitions changed since 0.17.0.",
     );
+  });
+});
+
+describe("Only a new version is published, so a changed glossary needs one to reach the repos that read it", () => {
+  function changedGlossariesAt(candidateVersion: string) {
+    return findGlossariesWithoutNewVersion(
+      { version: "0.17.0", directory: published },
+      { version: candidateVersion, directory: candidate },
+    );
+  }
+
+  describe("with the published version's number", () => {
+    test("an unchanged glossary is allowed", () => {
+      assert.deepEqual(changedGlossariesAt("0.17.0"), []);
+    });
+
+    test("a changed definition is reported", () => {
+      changeTerms({ Customer: "A person or company who pays." });
+      assert.deepEqual(changedGlossariesAt("0.17.0"), [GLOSSARY]);
+    });
+
+    test("an added term is reported", () => {
+      changeTerms({ Refund: "Money returned to a Customer." });
+      assert.deepEqual(changedGlossariesAt("0.17.0"), [GLOSSARY]);
+    });
+
+    test("a removed term is reported", () => {
+      changeTerms({ Basket: undefined });
+      assert.deepEqual(changedGlossariesAt("0.17.0"), [GLOSSARY]);
+    });
+
+    test("a changed list of words to avoid is reported", () => {
+      const glossary = join(candidate, GLOSSARY);
+      const withOtherWords = readFileSync(glossary, "utf8").replace(
+        "_Avoid_: Thing",
+        "_Avoid_: Product",
+      );
+      writeFileSync(glossary, withOtherWords);
+      assert.deepEqual(changedGlossariesAt("0.17.0"), [GLOSSARY]);
+    });
+
+    test("a glossary that was never published is reported", () => {
+      rmSync(join(published, GLOSSARY));
+      assert.deepEqual(changedGlossariesAt("0.17.0"), [GLOSSARY]);
+    });
+  });
+
+  test("with a higher version, a changed glossary is allowed", () => {
+    changeTerms({ Customer: "A person or company who pays." });
+    assert.deepEqual(changedGlossariesAt("0.17.1"), []);
+  });
+
+  test("with a lower version, a changed glossary is reported", () => {
+    changeTerms({ Customer: "A person or company who pays." });
+    assert.deepEqual(changedGlossariesAt("0.16.9"), [GLOSSARY]);
   });
 });
