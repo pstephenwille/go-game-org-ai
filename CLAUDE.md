@@ -7,6 +7,7 @@ The org's Claude Code plugin marketplace. `plugins/core` is enabled in every rep
 - Validate: `claude plugin validate . && claude plugin validate plugins/core`
 - Check the rules file size: `scripts/check-rules-size.sh`
 - Test the domain checks: in `domain-checks`, `npm run check && npm run typecheck && npm test` (needs `oasdiff`; `scripts/install-oasdiff.sh <dir>` and set `OASDIFF_BIN`)
+- Test the package upgrades: in `package-upgrades`, `npm run check && npm run typecheck && npm test`
 - Test the domain MCP server: in `domain-mcp-server`, `npm run check && npm run typecheck && npm run build && npm test`
 - Try a plugin change without publishing: from another repo, `claude --plugin-dir ~/projects/go-game-org-ai/plugins/core`
 
@@ -17,4 +18,5 @@ The org's Claude Code plugin marketplace. `plugins/core` is enabled in every rep
 - Bump `version` in `plugins/core/.claude-plugin/plugin.json` with every change to `core`; repos don't receive it otherwise.
 - `plugins/core/servers/domain.js` is built from `domain-mcp-server/`. Never edit it; run `npm run build` and commit the result.
 - Domain repos pin `actions/` by version tag, so tag a release after changing `actions/` or `domain-checks/`. The layout they enforce is in `docs/domain-package-layout.md`; keep it, `domain-checks/` and `domain-mcp-server/` in step.
+- `actions/upgrade-shared-packages`, `actions/start-package-upgrades` and `package-upgrades/` run in every repo from `main`, so a merge here takes effect everywhere at once (ADR 0002).
 - Engineering terms are defined in `GLOSSARY.md`.

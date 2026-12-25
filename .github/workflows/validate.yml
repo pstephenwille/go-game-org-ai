@@ -76,3 +76,22 @@ jobs:
         uses: ./actions/validate-domain
         with:
           directory: domain-checks/test/fixtures/sample-domain
+
+  package-upgrades:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: package-upgrades
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Lint, typecheck and test
+        run: |
+          npm run check
+          npm run typecheck
+          npm test
