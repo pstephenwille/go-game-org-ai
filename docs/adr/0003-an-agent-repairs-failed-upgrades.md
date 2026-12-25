@@ -7,7 +7,7 @@ The agent only edits files and runs checks. Our own tested code does everything 
 ## Limits
 
 - One run for each set of versions, of at most 20 minutes and about $5. A hidden note in the issue keeps a restarted upgrade from paying for a second try.
-- It has no GitHub token, and the Claude API key is hidden from the commands it runs.
+- It has no GitHub token, and the Claude API key is hidden from the commands it runs. They run in Claude Code's sandbox, which also blocks `sudo` and Docker, since either could be used to read the key.
 - Its fix is thrown away if it changes a shared package's version, the scripts that run the checks, the workflows, or the repo's instructions to agents.
 - If it changes or deletes an existing test, the pull request says which and why, and the owner is notified after the merge.
 - It starts only when the checks fail. A package that can't be installed, or a main branch that moved on, goes straight to the owner.
@@ -24,4 +24,5 @@ The agent only edits files and runs checks. Our own tested code does everything 
 - A wrong fix that the checks don't catch reaches the live site. A repair is only as safe as the repo's tests.
 - A linter, compiler or test setting could still be loosened. The agent is told not to, and the pull request shows it, but nothing blocks it.
 - The spending limit is checked between the model's responses, so a run can pass it slightly. The key's own monthly limit is the hard stop.
+- A repo whose tests start a container must start it as a service in its upgrade workflow instead, and let its tests use one that is already running. The agent can't run those tests otherwise.
 - Each repo keeps the key as the secret `UPGRADE_REPAIR_API_KEY`. Without it, a failed upgrade opens an issue assigned to the owner, as before.
