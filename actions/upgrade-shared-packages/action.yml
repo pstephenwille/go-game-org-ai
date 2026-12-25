@@ -1,0 +1,35 @@
+name: Upgrade shared packages
+description: Moves the calling repo to the newest versions of the org's packages if its checks pass with them, and opens an issue if they don't
+inputs:
+  token:
+    description: The calling workflow's token. It needs to write actions, contents and issues, and read packages
+    required: true
+  release-workflow:
+    description: The workflow that deploys or publishes the repo after an upgrade
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+        fetch-depth: 0
+        token: ${{ inputs.token }}
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        registry-url: https://npm.pkg.github.com
+        scope: "@${{ github.repository_owner }}"
+    - name: Upgrade
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        NODE_AUTH_TOKEN: ${{ inputs.token }}
+        REPO_OWNER: ${{ github.repository_owner }}
+        MAIN_BRANCH: ${{ github.event.repository.default_branch }}
+        RELEASE_WORKFLOW: ${{ inputs.release-workflow }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        node "$GITHUB_ACTION_PATH/../../package-upgrades/src/upgrade-shared-packages-cli.ts"

@@ -1,0 +1,27 @@
+name: Start package upgrades
+description: Starts the upgrade workflow in each repo that installs a package just published
+inputs:
+  token:
+    description: A token that can start workflows in those repos
+    required: true
+  repos:
+    description: The repos to upgrade, separated by spaces
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Start the upgrades
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        OWNER: ${{ github.repository_owner }}
+        REPOS: ${{ inputs.repos }}
+      run: |
+        not_started=()
+        for repo in $REPOS; do
+          gh workflow run upgrade-shared-packages.yml --repo "$OWNER/$repo" || not_started+=("$repo")
+        done
+        if [ "${#not_started[@]}" -gt 0 ]; then
+          echo "::error::Upgrades did not start in: ${not_started[*]}"
+          exit 1
+        fi
