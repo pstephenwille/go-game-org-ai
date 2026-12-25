@@ -129,7 +129,6 @@ export class FakeRepo implements Repo {
 
   mergePullRequest() {
     this.#pullRequest.state = "merged";
-    this.issueIsOpen = false;
     this.mainBranch.push(...this.#upgradeBranch, "the repair");
   }
 
