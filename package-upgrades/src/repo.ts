@@ -42,7 +42,7 @@ export interface Repo {
   /** Installs what the checks need, and returns where the failed checks' log is. */
   prepareForRepair(): string;
   commitRepair(): RepairChanges;
-  /** Pushes the repair and asks to merge it. Merging closes the issue. */
+  /** Pushes the repair and asks to merge it. */
   openPullRequest(body: string): void;
   mergePullRequest(): void;
   closePullRequest(): void;

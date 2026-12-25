@@ -1,6 +1,6 @@
 # An agent repairs failed upgrades and merges its own fix
 
-When a repo's checks fail with the newest shared packages (ADR 0002), Claude Code runs in that repo's upgrade workflow and tries to repair it. An issue is opened first. If the agent's fix passes the repo's checks, it is merged through a pull request that closes the issue, and released, with nobody reviewing it. If not, the issue stays open, says what the agent tried, and is assigned to the owner.
+When a repo's checks fail with the newest shared packages (ADR 0002), Claude Code runs in that repo's upgrade workflow and tries to repair it. An issue is opened first. If the agent's fix passes the repo's checks, it is merged through a pull request and released, with nobody reviewing it, and the issue is closed. If not, the issue stays open, says what the agent tried, and is assigned to the owner.
 
 The agent only edits files and runs checks. Our own tested code does everything that reaches GitHub: committing, opening the pull request, starting the checks and merging.
 

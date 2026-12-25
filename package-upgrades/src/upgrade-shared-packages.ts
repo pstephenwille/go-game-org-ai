@@ -55,6 +55,12 @@ function report(repo: Repo, failure: string) {
   else repo.openIssue(failure);
 }
 
+/** GitHub doesn't close a pull request's issue when a workflow's token merges it. */
+function finishUpgrade(repo: Repo) {
+  repo.startRelease();
+  if (repo.hasOpenIssue()) repo.closeIssue();
+}
+
 function reportAndRepair(
   repo: Repo,
   agent: RepairAgent,
@@ -75,7 +81,7 @@ function reportAndRepair(
     repo.assignIssueToOwner();
     return "failed";
   }
-  repo.startRelease();
+  finishUpgrade(repo);
   if (changedTests) repo.notifyOwnerOnPullRequest(changedTests);
   return "repaired";
 }
@@ -89,8 +95,7 @@ export function upgradeSharedPackages(
 
   const failure = findFailure(repo, upgrades);
   if (!failure) {
-    repo.startRelease();
-    if (repo.hasOpenIssue()) repo.closeIssue();
+    finishUpgrade(repo);
     return "upgraded";
   }
 

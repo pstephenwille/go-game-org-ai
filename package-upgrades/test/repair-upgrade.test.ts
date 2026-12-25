@@ -42,7 +42,7 @@ describe("When an upgrade fails its checks and the agent repairs the repo", () =
     assert.equal(repo.releasesStarted, 1);
   });
 
-  test("an issue is opened first, and merging the pull request closes it without assigning the owner", () => {
+  test("an issue is opened first, and closed after the merge without assigning the owner", () => {
     const repo = new FakeRepo(failingUpgrade);
 
     upgradeSharedPackages(repo, new FakeAgent());
