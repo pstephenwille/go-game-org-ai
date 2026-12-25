@@ -49,6 +49,18 @@ function buildAgentEnvironment(claudeApiKey: string): NodeJS.ProcessEnv {
   };
 }
 
+/** Claude Code hides the API key from commands by running them in a sandbox that needs these. */
+function installSandbox() {
+  execFileSync(
+    "sudo",
+    ["apt-get", "install", "--yes", "--quiet", "bubblewrap", "socat"],
+    { stdio: "inherit" },
+  );
+  execFileSync("bwrap", ["--ro-bind", "/", "/", "--unshare-pid", "true"], {
+    stdio: "inherit",
+  });
+}
+
 /** Claude Code exits with an error when it hits a limit, but still prints its report. */
 function readFailedRun(error: unknown): AgentReport {
   const { code, stdout } = error as { code?: string; stdout?: string };
@@ -69,6 +81,7 @@ export class ClaudeRepairAgent implements RepairAgent {
   }
 
   repair(request: RepairRequest): AgentReport {
+    installSandbox();
     execFileSync("npm", ["install", "--global", CLAUDE_CODE], {
       stdio: "inherit",
     });
