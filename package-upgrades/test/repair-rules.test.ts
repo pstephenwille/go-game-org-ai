@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { findBrokenRules, findChangedTests } from "../src/repair-rules.ts";
+
+const packageFile = JSON.stringify({
+  scripts: { test: "vitest run" },
+  dependencies: { "@org/domain": "0.24.0", react: "19.3.1" },
+});
+const upgrades = [{ name: "@org/domain", from: "0.23.0", to: "0.24.0" }];
+const repairedSource = { path: "src/game.ts", status: "modified" } as const;
+
+describe("A repair that may be merged", () => {
+  test("changes source code and leaves the upgrade and the checks as they were", () => {
+    assert.deepEqual(
+      findBrokenRules(upgrades, {
+        files: [repairedSource],
+        packageFileBefore: packageFile,
+        packageFileAfter: packageFile,
+      }),
+      [],
+    );
+  });
+});
+
+describe("A repair that may not be merged", () => {
+  test("moves a shared package back to an older version", () => {
+    const [brokenRule] = findBrokenRules(upgrades, {
+      files: [repairedSource],
+      packageFileBefore: packageFile,
+      packageFileAfter: packageFile.replace("0.24.0", "0.23.0"),
+    });
+
+    assert.match(brokenRule, /@org\/domain.*0\.24\.0/);
+  });
+
+  test("changes the scripts that run the checks", () => {
+    const [brokenRule] = findBrokenRules(upgrades, {
+      files: [repairedSource],
+      packageFileBefore: packageFile,
+      packageFileAfter: packageFile.replace("vitest run", "true"),
+    });
+
+    assert.match(brokenRule, /scripts/);
+  });
+
+  test("changes the repo's workflows or its instructions to agents", () => {
+    for (const path of [
+      ".github/workflows/check.yml",
+      ".claude/settings.json",
+      "CLAUDE.md",
+    ]) {
+      const [brokenRule] = findBrokenRules(upgrades, {
+        files: [{ path, status: "modified" }],
+        packageFileBefore: packageFile,
+        packageFileAfter: packageFile,
+      });
+
+      assert.match(brokenRule, new RegExp(path));
+    }
+  });
+});
+
+describe("The existing tests that a repair changed", () => {
+  test("are the ones it modified or deleted, in any of the repos' test folders", () => {
+    assert.deepEqual(
+      findChangedTests([
+        repairedSource,
+        { path: "test/game.test.ts", status: "modified" },
+        { path: "test/support/player.ts", status: "modified" },
+        { path: "tests/captures.rs", status: "deleted" },
+        { path: "test-cases/ko.json", status: "modified" },
+        { path: "e2e/two-players.ts", status: "modified" },
+        { path: "src/lesson.spec.ts", status: "modified" },
+      ]),
+      [
+        "test/game.test.ts",
+        "test/support/player.ts",
+        "tests/captures.rs",
+        "test-cases/ko.json",
+        "e2e/two-players.ts",
+        "src/lesson.spec.ts",
+      ],
+    );
+  });
+
+  test("leave out the tests it added", () => {
+    assert.deepEqual(
+      findChangedTests([{ path: "test/new-rule.test.ts", status: "added" }]),
+      [],
+    );
+  });
+});

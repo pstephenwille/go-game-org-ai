@@ -1,4 +1,9 @@
-import type { Repo, SharedPackage, Upgrade } from "../src/repo.ts";
+import type {
+  RepairChanges,
+  Repo,
+  SharedPackage,
+  Upgrade,
+} from "../src/repo.ts";
 
 interface FakeRepoSetup {
   sharedPackages: SharedPackage[];
@@ -6,6 +11,18 @@ interface FakeRepoSetup {
   installFails?: boolean;
   hasOpenIssue?: boolean;
   mainMovedOn?: boolean;
+  repair?: {
+    changes?: Partial<RepairChanges>;
+    checksPass?: boolean;
+    pushFails?: boolean;
+    notifyingFails?: boolean;
+  };
+}
+
+interface FakePullRequest {
+  body: string;
+  comments: string[];
+  state: "open" | "merged" | "closed";
 }
 
 /** Records what a person would see on GitHub after an upgrade. */
@@ -13,10 +30,14 @@ export class FakeRepo implements Repo {
   readonly mainBranch: string[] = [];
   readonly issuesOpened: string[] = [];
   readonly issueComments: string[] = [];
+  readonly pullRequests: FakePullRequest[] = [];
   releasesStarted = 0;
   issueIsOpen: boolean;
+  issueIsAssignedToOwner = false;
   readonly #setup: FakeRepoSetup;
   #upgradeBranch: string[] = [];
+  #upgrades: Upgrade[] = [];
+  #isRepaired = false;
 
   constructor(setup: FakeRepoSetup) {
     this.#setup = setup;
@@ -29,14 +50,21 @@ export class FakeRepo implements Repo {
 
   putOnBranch(upgrades: Upgrade[]) {
     if (this.#setup.installFails) throw new Error("pnpm could not install");
+    this.#upgrades = upgrades;
     this.#upgradeBranch = upgrades.map(({ name, to }) => `${name}@${to}`);
+    this.#isRepaired = false;
   }
 
   runChecks() {
-    return {
-      passed: this.#setup.checksPass ?? true,
-      url: "https://github.example/checks/1",
-    };
+    return this.#isRepaired
+      ? {
+          passed: this.#setup.repair?.checksPass ?? true,
+          url: "https://github.example/checks/2",
+        }
+      : {
+          passed: this.#setup.checksPass ?? true,
+          url: "https://github.example/checks/1",
+        };
   }
 
   mergeBranch() {
@@ -52,6 +80,12 @@ export class FakeRepo implements Repo {
     return this.issueIsOpen;
   }
 
+  issueMentions(text: string) {
+    return [...this.issuesOpened, ...this.issueComments].some((post) =>
+      post.includes(text),
+    );
+  }
+
   openIssue(body: string) {
     this.issuesOpened.push(body);
     this.issueIsOpen = true;
@@ -61,7 +95,56 @@ export class FakeRepo implements Repo {
     this.issueComments.push(body);
   }
 
+  assignIssueToOwner() {
+    this.issueIsAssignedToOwner = true;
+  }
+
   closeIssue() {
     this.issueIsOpen = false;
+  }
+
+  prepareForRepair() {
+    return "/logs/failed-checks.log";
+  }
+
+  commitRepair(): RepairChanges {
+    this.#isRepaired = true;
+    const packageFile = JSON.stringify({
+      dependencies: Object.fromEntries(
+        this.#upgrades.map(({ name, to }) => [name, to]),
+      ),
+    });
+    return {
+      files: [{ path: "src/game.ts", status: "modified" }],
+      packageFileBefore: packageFile,
+      packageFileAfter: packageFile,
+      ...this.#setup.repair?.changes,
+    };
+  }
+
+  openPullRequest(body: string) {
+    if (this.#setup.repair?.pushFails) throw new Error("the push was refused");
+    this.pullRequests.push({ body, comments: [], state: "open" });
+  }
+
+  mergePullRequest() {
+    this.#pullRequest.state = "merged";
+    this.issueIsOpen = false;
+    this.mainBranch.push(...this.#upgradeBranch, "the repair");
+  }
+
+  closePullRequest() {
+    this.#pullRequest.state = "closed";
+  }
+
+  notifyOwnerOnPullRequest(body: string) {
+    if (this.#setup.repair?.notifyingFails) throw new Error("no comment");
+    this.#pullRequest.comments.push(body);
+  }
+
+  get #pullRequest() {
+    const pullRequest = this.pullRequests.at(-1);
+    if (!pullRequest) throw new Error("No pull request is open");
+    return pullRequest;
   }
 }

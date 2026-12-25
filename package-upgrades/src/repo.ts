@@ -15,6 +15,17 @@ export interface CheckResult {
   url: string;
 }
 
+export interface ChangedFile {
+  path: string;
+  status: "added" | "modified" | "deleted";
+}
+
+export interface RepairChanges {
+  files: ChangedFile[];
+  packageFileBefore: string;
+  packageFileAfter: string;
+}
+
 /** The repo being upgraded, and what the upgrade does to it on GitHub. */
 export interface Repo {
   findSharedPackages(): SharedPackage[];
@@ -23,7 +34,17 @@ export interface Repo {
   mergeBranch(): void;
   startRelease(): void;
   hasOpenIssue(): boolean;
+  issueMentions(text: string): boolean;
   openIssue(body: string): void;
   commentOnIssue(body: string): void;
+  assignIssueToOwner(): void;
   closeIssue(): void;
+  /** Installs what the checks need, and returns where the failed checks' log is. */
+  prepareForRepair(): string;
+  commitRepair(): RepairChanges;
+  /** Pushes the repair and asks to merge it. Merging closes the issue. */
+  openPullRequest(body: string): void;
+  mergePullRequest(): void;
+  closePullRequest(): void;
+  notifyOwnerOnPullRequest(body: string): void;
 }

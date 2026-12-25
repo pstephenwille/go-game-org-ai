@@ -1,7 +1,17 @@
-import { describeFailure } from "./describe-failure.ts";
+import { describeFailure, quoteError } from "./describe-failure.ts";
+import {
+  markRepairTried,
+  type RepairAgent,
+  repairUpgrade,
+} from "./repair-upgrade.ts";
 import type { Repo, Upgrade } from "./repo.ts";
 
-export type Outcome = "up-to-date" | "upgraded" | "failed";
+export type Outcome = "up-to-date" | "upgraded" | "repaired" | "failed";
+
+interface Failure {
+  reason: string;
+  isInTheCode: boolean;
+}
 
 function findUpgrades(repo: Repo): Upgrade[] {
   return repo
@@ -14,28 +24,29 @@ function findUpgrades(repo: Repo): Upgrade[] {
     }));
 }
 
-function quoteError(error: unknown): string {
-  return `\n\n\`\`\`\n${error instanceof Error ? error.message : error}\n\`\`\``;
-}
-
 /** Returns why the upgrade did not reach the main branch, or nothing if it did. */
-function findReasonNotMerged(
-  repo: Repo,
-  upgrades: Upgrade[],
-): string | undefined {
+function findFailure(repo: Repo, upgrades: Upgrade[]): Failure | undefined {
   try {
     repo.putOnBranch(upgrades);
   } catch (error) {
-    return `Installing them failed:${quoteError(error)}`;
+    return {
+      reason: `Installing them failed:${quoteError(error)}`,
+      isInTheCode: false,
+    };
   }
 
   const checks = repo.runChecks();
-  if (!checks.passed) return `The checks failed: ${checks.url}`;
+  if (!checks.passed) {
+    return { reason: `The checks failed: ${checks.url}`, isInTheCode: true };
+  }
 
   try {
     repo.mergeBranch();
   } catch (error) {
-    return `The checks passed, but merging failed:${quoteError(error)}`;
+    return {
+      reason: `The checks passed, but merging failed:${quoteError(error)}`,
+      isInTheCode: false,
+    };
   }
 }
 
@@ -44,17 +55,52 @@ function report(repo: Repo, failure: string) {
   else repo.openIssue(failure);
 }
 
-export function upgradeSharedPackages(repo: Repo): Outcome {
+function reportAndRepair(
+  repo: Repo,
+  agent: RepairAgent,
+  upgrades: Upgrade[],
+  reason: string,
+): Outcome {
+  report(
+    repo,
+    `${describeFailure(upgrades, reason)}\n\nAn AI agent is trying to repair it.\n\n${markRepairTried(upgrades)}`,
+  );
+  const { reasonNotMerged, changedTests } = repairUpgrade(
+    repo,
+    agent,
+    upgrades,
+  );
+  if (reasonNotMerged) {
+    repo.commentOnIssue(reasonNotMerged);
+    repo.assignIssueToOwner();
+    return "failed";
+  }
+  repo.startRelease();
+  if (changedTests) repo.notifyOwnerOnPullRequest(changedTests);
+  return "repaired";
+}
+
+export function upgradeSharedPackages(
+  repo: Repo,
+  repairAgent?: RepairAgent,
+): Outcome {
   const upgrades = findUpgrades(repo);
   if (upgrades.length === 0) return "up-to-date";
 
-  const reasonNotMerged = findReasonNotMerged(repo, upgrades);
-  if (reasonNotMerged) {
-    report(repo, describeFailure(upgrades, reasonNotMerged));
-    return "failed";
+  const failure = findFailure(repo, upgrades);
+  if (!failure) {
+    repo.startRelease();
+    if (repo.hasOpenIssue()) repo.closeIssue();
+    return "upgraded";
   }
 
-  repo.startRelease();
-  if (repo.hasOpenIssue()) repo.closeIssue();
-  return "upgraded";
+  const mayRepair =
+    failure.isInTheCode && !repo.issueMentions(markRepairTried(upgrades));
+  if (repairAgent && mayRepair) {
+    return reportAndRepair(repo, repairAgent, upgrades, failure.reason);
+  }
+
+  report(repo, describeFailure(upgrades, failure.reason));
+  repo.assignIssueToOwner();
+  return "failed";
 }
