@@ -1,0 +1,109 @@
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import {
+  type AgentReport,
+  describeFailedRun,
+  REPORT_SCHEMA,
+  readAgentReport,
+} from "./agent-report.ts";
+import { writeRepairPrompt } from "./repair-prompt.ts";
+import type { RepairAgent, RepairRequest } from "./repair-upgrade.ts";
+
+const CLAUDE_CODE = "@anthropic-ai/claude-code@2.1.358";
+const MODEL = "claude-opus-5-6";
+const SPENDING_LIMIT_IN_DOLLARS = 5;
+const TIME_LIMIT_IN_MINUTES = 20;
+const COMMAND_TIME_LIMIT_IN_MINUTES = 10;
+const MILLISECONDS_PER_MINUTE = 60_000;
+const ORG_PLUGIN = join(import.meta.dirname, "../../plugins/core");
+const ALLOWED_TOOLS = [
+  "Bash",
+  "Read",
+  "Edit",
+  "Write",
+  "Glob",
+  "Grep",
+  "mcp__plugin_core_domain__look_up_term",
+  "mcp__plugin_core_domain__check_wording",
+];
+
+/** The agent's code reaches the main branch only through the checks, so it gets no GitHub access. */
+function buildAgentEnvironment(claudeApiKey: string): NodeJS.ProcessEnv {
+  const {
+    GH_TOKEN,
+    GITHUB_TOKEN,
+    REPAIR_AGENT_API_KEY,
+    GITHUB_ENV,
+    GITHUB_PATH,
+    ...environment
+  } = process.env;
+  return {
+    ...environment,
+    NODE_AUTH_TOKEN: "none",
+    ANTHROPIC_API_KEY: claudeApiKey,
+    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    BASH_DEFAULT_TIMEOUT_MS: String(
+      COMMAND_TIME_LIMIT_IN_MINUTES * MILLISECONDS_PER_MINUTE,
+    ),
+  };
+}
+
+/** Claude Code exits with an error when it hits a limit, but still prints its report. */
+function readFailedRun(error: unknown): AgentReport {
+  const { code, stdout } = error as { code?: string; stdout?: string };
+  if (code === "ETIMEDOUT") {
+    return describeFailedRun(
+      `It ran out of time after ${TIME_LIMIT_IN_MINUTES} minutes.`,
+    );
+  }
+  if (stdout) return readAgentReport(stdout);
+  throw error;
+}
+
+export class ClaudeRepairAgent implements RepairAgent {
+  readonly #claudeApiKey: string;
+
+  constructor(claudeApiKey: string) {
+    this.#claudeApiKey = claudeApiKey;
+  }
+
+  repair(request: RepairRequest): AgentReport {
+    execFileSync("npm", ["install", "--global", CLAUDE_CODE], {
+      stdio: "inherit",
+    });
+    try {
+      return readAgentReport(
+        execFileSync(
+          "claude",
+          [
+            "--print",
+            "--model",
+            MODEL,
+            "--effort",
+            "high",
+            "--max-budget-usd",
+            String(SPENDING_LIMIT_IN_DOLLARS),
+            "--allowedTools",
+            ALLOWED_TOOLS.join(","),
+            "--plugin-dir",
+            ORG_PLUGIN,
+            "--output-format",
+            "json",
+            "--json-schema",
+            JSON.stringify(REPORT_SCHEMA),
+          ],
+          {
+            encoding: "utf8",
+            env: buildAgentEnvironment(this.#claudeApiKey),
+            input: writeRepairPrompt(request),
+            stdio: ["pipe", "pipe", "inherit"],
+            timeout: TIME_LIMIT_IN_MINUTES * MILLISECONDS_PER_MINUTE,
+          },
+        ),
+      );
+    } catch (error) {
+      return readFailedRun(error);
+    }
+  }
+}

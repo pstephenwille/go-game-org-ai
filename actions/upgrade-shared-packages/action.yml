@@ -1,12 +1,15 @@
 name: Upgrade shared packages
-description: Moves the calling repo to the newest versions of the org's packages if its checks pass with them, and opens an issue if they don't
+description: Moves the calling repo to the newest versions of the org's packages if its checks pass with them. If they don't, opens an issue and has an AI agent try to repair the repo
 inputs:
   token:
-    description: The calling workflow's token. It needs to write actions, contents and issues, and read packages
+    description: The calling workflow's token. It needs to write actions, contents, issues and pull requests, and read checks and packages
     required: true
   release-workflow:
     description: The workflow that deploys or publishes the repo after an upgrade
     required: true
+  claude-api-key:
+    description: Pays for the repair agent. Without it, a failed upgrade only opens an issue
+    required: false
 runs:
   using: composite
   steps:
@@ -15,6 +18,7 @@ runs:
         ref: ${{ github.event.repository.default_branch }}
         fetch-depth: 0
         token: ${{ inputs.token }}
+        persist-credentials: false
     - uses: pnpm/action-setup@v4
     - uses: actions/setup-node@v4
       with:
@@ -29,7 +33,9 @@ runs:
         REPO_OWNER: ${{ github.repository_owner }}
         MAIN_BRANCH: ${{ github.event.repository.default_branch }}
         RELEASE_WORKFLOW: ${{ inputs.release-workflow }}
+        REPAIR_AGENT_API_KEY: ${{ inputs.claude-api-key }}
       run: |
+        gh auth setup-git
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         node "$GITHUB_ACTION_PATH/../../package-upgrades/src/upgrade-shared-packages-cli.ts"

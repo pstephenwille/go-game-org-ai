@@ -2,7 +2,7 @@
 
 Repos pin exact versions of the org's packages, such as a domain package or an engine, so that a build never changes on its own. Upgrading by hand let them drift: one repo fell six minor versions behind before anyone noticed. So publishing a shared package now starts an upgrade in every repo that installs it. Each repo puts the newest versions on a branch, runs its own checks there, and merges and releases them if they pass.
 
-When the checks fail, the new version stays published, the other repos keep it, and the failing repo stays on the versions it has. An issue assigned to the owner says what failed. The next step, not built yet, is an agent that tries to repair the repo first and may merge its own fix once CI passes (#19).
+When the checks fail, the new version stays published, the other repos keep it, and the failing repo stays on the versions it has. An issue says what failed, and an agent tries to repair the repo before the owner has to (ADR 0003).
 
 ## Considered Options
 
