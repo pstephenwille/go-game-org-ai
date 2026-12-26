@@ -29,7 +29,7 @@ The upgrade is already committed on the current branch, and its packages are ins
 
 Change an existing test only if the new version made what it expects wrong, never to get a failure out of the way. Report each one you change or delete, and why.
 
-The repair is merged and released with nobody reviewing it. It is thrown away if it changes a shared package's version, the \`scripts\` in \`package.json\`, \`mutation-testing.json\`, or anything in \`.github/\`, \`.claude/\` or \`CLAUDE.md\`. It is also thrown away if it skips a test or marks code as unfinished. Do not loosen the linter, compiler or test settings either.
+The repair is merged and released with nobody reviewing it. It is thrown away if it changes a shared package's version, the \`scripts\` in \`package.json\`, \`mutation-testing.json\`, a file that it lists under \`coveredElsewhere\`, or anything in \`.github/\`, \`.claude/\` or \`CLAUDE.md\`. It is also thrown away if it skips a test or marks code as unfinished. Do not loosen the linter, compiler or test settings either.
 
 You have no access to GitHub or AWS and need none. Leave your changes uncommitted; they are committed, checked in CI and merged after you finish. Delete any scratch files you make in the repo.
 

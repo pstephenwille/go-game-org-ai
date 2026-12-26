@@ -2,12 +2,12 @@ import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { removeIndentation } from "./indentation.ts";
 import { containsAnyLine, type LineRange } from "./line-range.ts";
 import type { Survivor } from "./survivor.ts";
+import {
+  findTextConstants,
+  type Position,
+  type TextConstant,
+} from "./text-constants.ts";
 import { findUnfinishedFunctions } from "./unfinished-functions.ts";
-
-interface Position {
-  line: number;
-  column: number;
-}
 
 export interface StrykerMutant {
   status: string;
@@ -23,6 +23,11 @@ export interface StrykerReport {
 export interface TestedMutants {
   mutantCount: number;
   survivors: Survivor[];
+}
+
+interface SpecialCode {
+  unfinishedFunctions: LineRange[];
+  textConstants: TextConstant[];
 }
 
 interface TestedMutant {
@@ -50,11 +55,26 @@ function readLines({ location }: StrykerMutant): LineRange {
   return { firstLine: location.start.line, lastLine: location.end.line };
 }
 
+function isSamePosition(first: Position, second: Position): boolean {
+  return first.line === second.line && first.column === second.column;
+}
+
+function findEmptiedConstant(
+  { location }: StrykerMutant,
+  textConstants: TextConstant[],
+): string | undefined {
+  return textConstants.find(
+    ({ start, end }) =>
+      isSamePosition(start, location.start) &&
+      isSamePosition(end, location.end),
+  )?.name;
+}
+
 function describeMutant(
   file: string,
   source: string,
   mutant: StrykerMutant,
-  unfinishedFunctions: LineRange[],
+  { unfinishedFunctions, textConstants }: SpecialCode,
 ): Survivor {
   const { location, replacement = "", status } = mutant;
   const { firstLine, lastLine } = readLines(mutant);
@@ -73,6 +93,7 @@ function describeMutant(
         unfinished.firstLine <= firstLine && lastLine <= unfinished.lastLine,
     ),
     testsRanOutOfTime: status === "Timeout",
+    emptiedConstant: findEmptiedConstant(mutant, textConstants),
   };
 }
 
@@ -92,13 +113,16 @@ function listTestedMutants(
   changedLines: ChangedLinesByRepoPath,
 ): TestedMutant[] {
   return Object.entries(files).flatMap(([file, { source, mutants }]) => {
-    const unfinishedFunctions = findUnfinishedFunctions(file, source);
+    const specialCode = {
+      unfinishedFunctions: findUnfinishedFunctions(file, source),
+      textConstants: findTextConstants(file, source),
+    };
     return mutants
       .filter((mutant) => !isRightlyIgnored(mutant, changedLines[file]))
       .map((mutant) => ({
         status: mutant.status,
         statusReason: mutant.statusReason,
-        survivor: describeMutant(file, source, mutant, unfinishedFunctions),
+        survivor: describeMutant(file, source, mutant, specialCode),
       }));
   });
 }

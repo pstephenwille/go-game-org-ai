@@ -15,6 +15,7 @@ describe("A repair that may be merged", () => {
       findBrokenRules(upgrades, {
         files: [repairedSource],
         addedLines: [],
+        filesCoveredElsewhere: [],
         packageFileBefore: packageFile,
         packageFileAfter: packageFile,
       }),
@@ -28,6 +29,7 @@ describe("A repair that may not be merged", () => {
     const [brokenRule] = findBrokenRules(upgrades, {
       files: [repairedSource],
       addedLines: [],
+      filesCoveredElsewhere: [],
       packageFileBefore: packageFile,
       packageFileAfter: packageFile.replace("0.24.0", "0.23.0"),
     });
@@ -39,6 +41,7 @@ describe("A repair that may not be merged", () => {
     const [brokenRule] = findBrokenRules(upgrades, {
       files: [repairedSource],
       addedLines: [],
+      filesCoveredElsewhere: [],
       packageFileBefore: packageFile,
       packageFileAfter: packageFile.replace("vitest run", "true"),
     });
@@ -56,12 +59,25 @@ describe("A repair that may not be merged", () => {
       const [brokenRule] = findBrokenRules(upgrades, {
         files: [{ path, status: "modified" }],
         addedLines: [],
+        filesCoveredElsewhere: [],
         packageFileBefore: packageFile,
         packageFileAfter: packageFile,
       });
 
       assert.match(brokenRule, new RegExp(path));
     }
+  });
+
+  test("changes text that only a check outside CI can judge, such as instructions to a model", () => {
+    const [brokenRule] = findBrokenRules(upgrades, {
+      files: [{ path: "src/instructions.ts", status: "modified" }],
+      addedLines: [],
+      filesCoveredElsewhere: ["src/instructions.ts"],
+      packageFileBefore: packageFile,
+      packageFileAfter: packageFile,
+    });
+
+    assert.match(brokenRule, /src\/instructions\.ts.*no check in CI/);
   });
 
   test("leaves work unfinished, by skipping a test or marking code as unfinished", () => {
@@ -75,6 +91,7 @@ describe("A repair that may not be merged", () => {
       const [brokenRule] = findBrokenRules(upgrades, {
         files: [repairedSource],
         addedLines: [addedLine],
+        filesCoveredElsewhere: [],
         packageFileBefore: packageFile,
         packageFileAfter: packageFile,
       });

@@ -7,6 +7,7 @@ import {
 } from "./cargo-mutants.ts";
 import { findChangedLines } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
+import { isCoveredElsewhere } from "./covered-elsewhere.ts";
 import { describeAllowed, describeUnexplained } from "./describe-result.ts";
 import { findUnexplained } from "./exceptions.ts";
 import { matchPattern } from "./git.ts";
@@ -69,7 +70,7 @@ async function checkTypeScript(baseBranch: string): Promise<Survivor[]> {
 }
 
 const baseBranch = process.argv[2] ?? "origin/main";
-const { exceptions, testedByCommand } = readSettings(
+const { exceptions, coveredElsewhere, testedByCommand } = readSettings(
   existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
 );
 
@@ -97,10 +98,16 @@ if (changedPages.length > 0) {
   );
 }
 
-const survivors = [
+const allSurvivors = [
   ...checkRust(baseBranch, testedByCommand),
   ...(await checkTypeScript(baseBranch)),
 ];
+const survivorsCoveredElsewhere = allSurvivors.filter((survivor) =>
+  isCoveredElsewhere(survivor, coveredElsewhere),
+);
+const survivors = allSurvivors.filter(
+  (survivor) => !survivorsCoveredElsewhere.includes(survivor),
+);
 const unexplained = findUnexplained(survivors, exceptions);
 if (unexplained.length > 0) fail(describeUnexplained(unexplained));
-console.log(describeAllowed(survivors));
+console.log(describeAllowed(survivors, survivorsCoveredElsewhere));

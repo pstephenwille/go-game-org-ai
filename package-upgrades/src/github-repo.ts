@@ -1,7 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  readSettings,
+  SETTINGS_FILE,
+} from "../../mutation-checks/src/settings.ts";
 import { findPinnedVersions, pinVersions } from "./package-versions.ts";
 import type {
   ChangedFile,
@@ -24,6 +28,14 @@ const FILE_STATUSES: Record<string, ChangedFile["status"]> = {
   A: "added",
   D: "deleted",
 };
+
+function listFilesCoveredElsewhere(): string[] {
+  if (!existsSync(SETTINGS_FILE)) return [];
+  const { coveredElsewhere } = readSettings(
+    readFileSync(SETTINGS_FILE, "utf8"),
+  );
+  return coveredElsewhere.map(({ file }) => file);
+}
 
 export interface GitHubRepoSettings {
   owner: string;
@@ -212,6 +224,7 @@ export class GitHubRepo implements Repo {
     return {
       files: this.#listRepairedFiles(),
       addedLines: this.#listAddedLines(),
+      filesCoveredElsewhere: listFilesCoveredElsewhere(),
       packageFileBefore: run(
         "git",
         "show",

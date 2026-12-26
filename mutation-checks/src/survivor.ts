@@ -8,6 +8,8 @@ export interface Survivor {
   /** Whether its function is marked unfinished, with a ticket. */
   isUnfinished: boolean;
   testsRanOutOfTime?: boolean;
+  /** The text constant whose whole text it removes. */
+  emptiedConstant?: string;
 }
 
 export interface Mutant extends Survivor {

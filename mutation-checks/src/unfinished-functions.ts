@@ -1,6 +1,5 @@
-import { extname } from "node:path";
-import { type ParserPlugin, parse } from "@babel/parser";
 import type { LineRange } from "./line-range.ts";
+import { parseScript } from "./parse-script.ts";
 import { isMarkedUnfinished } from "./unfinished-work.ts";
 
 interface Comment {
@@ -30,7 +29,6 @@ interface SyntaxNode
   leadingComments?: Comment[];
 }
 
-const TYPED_EXTENSIONS = [".ts", ".mts", ".cts"];
 const FUNCTION_TYPES = [
   "FunctionDeclaration",
   "FunctionExpression",
@@ -73,21 +71,11 @@ function listNodesWithin(value: unknown): SyntaxNode[] {
   return [value, ...Object.values(value).flatMap(listNodesWithin)];
 }
 
-function findLanguagePlugins(file: string): ParserPlugin[] {
-  const extension = extname(file);
-  if (extension === ".tsx") return ["typescript", "jsx"];
-  return TYPED_EXTENSIONS.includes(extension) ? ["typescript"] : ["jsx"];
-}
-
 export function findUnfinishedFunctions(
   file: string,
   source: string,
 ): LineRange[] {
-  const { program } = parse(source, {
-    sourceType: "module",
-    plugins: [...findLanguagePlugins(file), "decorators"],
-  });
-  return listNodesWithin(program)
+  return listNodesWithin(parseScript(file, source))
     .filter((node) => hasUnfinishedMark(node) && holdsFunction(node))
     .map(({ loc }) => ({ firstLine: loc.start.line, lastLine: loc.end.line }));
 }
