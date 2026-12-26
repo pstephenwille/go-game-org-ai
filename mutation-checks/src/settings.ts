@@ -16,8 +16,21 @@ export interface TestedByCommand {
   command: string;
 }
 
+/**
+ * Text that a free test can't judge, such as the instructions to a model.
+ * Unlike an exception, it stays when someone rewords the text.
+ */
+export interface CoveredElsewhere {
+  file: string;
+  /** A constant outside any function that holds only text. */
+  constant: string;
+  /** Which control covers the text instead. */
+  reason: string;
+}
+
 export interface Settings {
   exceptions: Exception[];
+  coveredElsewhere: CoveredElsewhere[];
   /** Files whose tests the mutation tool can't run itself. */
   testedByCommand?: TestedByCommand;
 }
@@ -25,23 +38,31 @@ export interface Settings {
 export const SETTINGS_FILE = "mutation-testing.json";
 
 const EXCEPTION_FIELDS = ["file", "line", "mutation", "reason"] as const;
+const COVERED_ELSEWHERE_FIELDS = ["file", "constant", "reason"] as const;
 
-function requireCompleteException(
-  exception: Partial<Exception>,
-  index: number,
+function requireFields<Field extends string>(
+  entryName: string,
+  entries: Partial<Record<Field, string>>[],
+  fields: readonly Field[],
 ): void {
-  for (const field of EXCEPTION_FIELDS) {
-    if (!exception[field]?.trim()) {
-      throw new Error(
-        `${SETTINGS_FILE}: exception ${index + 1} needs a ${field}.`,
-      );
+  entries.forEach((entry, index) => {
+    for (const field of fields) {
+      if (!entry[field]?.trim()) {
+        throw new Error(
+          `${SETTINGS_FILE}: ${entryName} ${index + 1} needs a ${field}.`,
+        );
+      }
     }
-  }
+  });
 }
 
 export function readSettings(json: string): Settings {
-  const { exceptions = [], testedByCommand }: Partial<Settings> =
-    JSON.parse(json);
-  exceptions.forEach(requireCompleteException);
-  return { exceptions, testedByCommand };
+  const {
+    exceptions = [],
+    coveredElsewhere = [],
+    testedByCommand,
+  }: Partial<Settings> = JSON.parse(json);
+  requireFields("exception", exceptions, EXCEPTION_FIELDS);
+  requireFields("coveredElsewhere", coveredElsewhere, COVERED_ELSEWHERE_FIELDS);
+  return { exceptions, coveredElsewhere, testedByCommand };
 }

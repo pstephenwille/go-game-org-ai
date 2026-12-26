@@ -31,6 +31,7 @@ const survivor = {
   mutation: "replace total > 100 with total >= 100",
   isUnfinished: false,
   testsRanOutOfTime: false,
+  emptiedConstant: undefined,
 };
 
 describe("A mutant in Stryker's report", () => {

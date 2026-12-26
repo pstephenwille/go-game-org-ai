@@ -9,10 +9,17 @@ const tiedGame = {
   reason: "Scores are never equal, because Komi is 7.5.",
 };
 
+const greeting = {
+  file: "src/greeting.ts",
+  constant: "GREETING",
+  reason: "An editor reads every greeting.",
+};
+
 describe("A repo's mutation testing settings", () => {
   test("list its exceptions, each with a reason", () => {
     assert.deepEqual(readSettings(JSON.stringify({ exceptions: [tiedGame] })), {
       exceptions: [tiedGame],
+      coveredElsewhere: [],
       testedByCommand: undefined,
     });
   });
@@ -25,9 +32,29 @@ describe("A repo's mutation testing settings", () => {
 
     assert.deepEqual(readSettings(JSON.stringify({ testedByCommand })), {
       exceptions: [],
+      coveredElsewhere: [],
       testedByCommand,
     });
   });
+
+  test("can name text that another control covers, with the reason", () => {
+    const { coveredElsewhere } = readSettings(
+      JSON.stringify({ coveredElsewhere: [greeting] }),
+    );
+
+    assert.deepEqual(coveredElsewhere, [greeting]);
+  });
+
+  for (const field of ["file", "constant", "reason"]) {
+    test(`are refused when text covered elsewhere has no ${field}`, () => {
+      const incomplete = { ...greeting, [field]: " " };
+
+      assert.throws(
+        () => readSettings(JSON.stringify({ coveredElsewhere: [incomplete] })),
+        new RegExp(`coveredElsewhere 1 needs a ${field}`),
+      );
+    });
+  }
 
   for (const field of ["file", "line", "mutation", "reason"]) {
     test(`are refused when an exception has no ${field}`, () => {

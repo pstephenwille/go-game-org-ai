@@ -1,6 +1,6 @@
 # Surviving mutants block a merge
 
-Agents write every change and merge it once CI passes, and the repair agent's fixes are merged with nobody reviewing them (ADR 0003), so a repo is only as safe as its tests. Mutation testing checks the tests: it makes small deliberate breaks in the code, called mutants, and a mutant that no test catches survives. A pull request now fails if a mutant survives on a line it changed. `actions/check-changed-mutants` runs the check, first in `go-game-engine`, then in `go-game-players` and `go-game-gameplay`. It uses `cargo-mutants` for Rust and Stryker for TypeScript and JavaScript in `src/`. It refuses changed HTML, Vue and Svelte files there, because it can't check the code inside them.
+Agents write every change and merge it once CI passes, and the repair agent's fixes are merged with nobody reviewing them (ADR 0003), so a repo is only as safe as its tests. Mutation testing checks the tests: it makes small deliberate breaks in the code, called mutants, and a mutant that no test catches survives. A pull request now fails if a mutant survives on a line it changed. `actions/check-changed-mutants` runs the check, first in `go-game-engine`, then in `go-game-players`, `go-game-gameplay` and `go-game-help-bot`. It uses `cargo-mutants` for Rust and Stryker for TypeScript and JavaScript in `src/`. It refuses changed HTML, Vue and Svelte files there, because it can't check the code inside them.
 
 A survivor needs a test, whose expected result comes from the spec or glossary and never from what the code happens to do. A mutant that makes no difference to what the code does is an exception, listed in the repo's `mutation-testing.json` with its reason. The exception names the line's text, so it lapses when someone edits that line. A TypeScript mutant may span several lines. Its exception names all of them in `line`, separated by `\n`, so that editing any of them ends it. A Rust exception names only the mutant's first line. Indentation doesn't matter. Skip markers in the code are refused, since they give no reason.
 
@@ -14,6 +14,12 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 - Tests get at least 30 seconds before they time out, and a new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
 - The check fails when Stryker can't tell whether a mutant is caught, or didn't look at a changed file.
 - Stryker has no type checking here, because its type checker needs a compiler API that TypeScript 7 no longer has. A mutant that only the compiler would refuse needs a test or an exception.
+
+## Text covered elsewhere
+
+Some text is judged by another control. The Help Bot's instructions to its model are one example: only the paid answer checks, which ask the real model, can tell whether they are right. A free test of such text would only repeat it. `coveredElsewhere` in `mutation-testing.json` names the file, the constant and the reason, which says what covers it. The entry stays when someone rewords the text, because an exception would lapse with every edit.
+
+It excuses only the mutant that removes the whole text, and only for a constant outside any function that holds nothing but text. Code inside the text's placeholders, and all other code in the file, is still checked. An entry that names any other constant has no effect.
 
 ## Unfinished work
 

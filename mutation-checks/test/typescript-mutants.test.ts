@@ -292,6 +292,68 @@ describe("Unfinished TypeScript with a ticket", () => {
   });
 });
 
+describe("Text that another control covers, such as instructions to a model", () => {
+  function instructionsAbout(subject: string, manner: string): string {
+    return `export const INSTRUCTIONS = \`\\\nAnswer questions about \${${subject}}.\nBe ${manner}.\`;\n`;
+  }
+  const shopName = 'const SHOP = "the shop";\n';
+  const settings = JSON.stringify({
+    coveredElsewhere: [
+      {
+        file: "src/help.ts",
+        constant: "INSTRUCTIONS",
+        reason: "The answer checks ask the real model.",
+      },
+    ],
+  });
+
+  function repoWhoseBranchRewords(
+    after: string,
+    settingsFile: string,
+  ): SampleRepo {
+    const repo = new SampleRepo({
+      "src/help.ts": shopName + instructionsAbout("SHOP", "kind"),
+      "test/start.test.ts": startTest,
+      "mutation-testing.json": settingsFile,
+    });
+    repo.write({ "src/help.ts": after });
+    return repo;
+  }
+  const reworded = instructionsAbout("SHOP", "brief");
+
+  test("can be reworded without a test when the settings name it", () => {
+    const { passes, output } = repoWhoseBranchRewords(
+      shopName + reworded,
+      settings,
+    ).checkChangedMutants();
+
+    assert.equal(passes, true, output);
+    assert.match(output, /1 in text covered elsewhere/);
+  });
+
+  test("can't be reworded without a test when the settings don't name it", () => {
+    const { passes, output } = repoWhoseBranchRewords(
+      shopName + reworded,
+      "{}",
+    ).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /src\/help\.ts:2: replace/);
+  });
+
+  test("doesn't excuse other code in its file, or code inside the text", () => {
+    const { passes, output } = repoWhoseBranchRewords(
+      shopName + instructionsAbout("SHOP.length > 100", "brief") + discount,
+      settings,
+    ).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /replace SHOP\.length > 100 with/);
+    assert.match(output, /replace total > 100 with/);
+    assert.doesNotMatch(output, /with ``/);
+  });
+});
+
 describe("A test environment that is slow or broken", () => {
   test("can't make a mutant look caught when the tests also fail without it", () => {
     const { passes, output } = repoWhoseBranchChanges({
