@@ -10,6 +10,7 @@ describe("A text constant", () => {
   const constants = {
     "a quoted string": 'const HELP = "Be kind.";',
     "a template": "const HELP = `Be\nkind.`;",
+    "a template with a named value in it": `const HELP = \`Visit \${ADDRESS}.\`;`,
     "exported text": 'export const HELP = "Be kind.";',
   };
 
@@ -37,6 +38,8 @@ describe("What isn't a text constant", () => {
   const others = {
     "a constant that holds code": "const HELP = () => 'Be kind.';",
     "text chosen by a condition": "const HELP = isNew ? 'Hi' : 'Hello';",
+    "a template that calls a function": `const HELP = \`\${loadRules()}\`;`,
+    "a template that chooses its text": `const HELP = \`\${isNew ? 'Hi' : ''}\`;`,
     "a variable that can change": 'let HELP = "Be kind.";',
     "text inside a function": 'function help() { const HELP = "Be kind."; }',
   };

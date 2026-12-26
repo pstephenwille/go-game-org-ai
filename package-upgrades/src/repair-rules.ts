@@ -14,7 +14,13 @@ const TEST_FILE = /\.(test|spec)\.[^/]+$/;
 /** An agent's repair is merged with nobody reviewing it, so it may not loosen what checks it. */
 export function findBrokenRules(
   upgrades: Upgrade[],
-  { files, addedLines, packageFileBefore, packageFileAfter }: RepairChanges,
+  {
+    files,
+    addedLines,
+    filesCoveredElsewhere,
+    packageFileBefore,
+    packageFileAfter,
+  }: RepairChanges,
 ): string[] {
   const before = JSON.parse(packageFileBefore);
   const after = JSON.parse(packageFileAfter);
@@ -33,6 +39,13 @@ export function findBrokenRules(
     )
     .map(({ path }) => `It changed \`${path}\`.`);
 
+  const unjudgedFiles = files
+    .filter(({ path }) => filesCoveredElsewhere.includes(path))
+    .map(
+      ({ path }) =>
+        `It changed \`${path}\`, which holds text that no check in CI judges.`,
+    );
+
   const unfinishedWork = addedLines
     .filter((line) => UNFINISHED_WORK.test(line))
     .map((line) => `It left work unfinished: \`${line.trim()}\`.`);
@@ -41,6 +54,7 @@ export function findBrokenRules(
     ...movedPackages,
     ...changedScripts,
     ...protectedFiles,
+    ...unjudgedFiles,
     ...unfinishedWork,
   ];
 }

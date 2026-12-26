@@ -341,7 +341,7 @@ describe("Text that another control covers, such as instructions to a model", ()
     assert.match(output, /src\/help\.ts:2: replace/);
   });
 
-  test("doesn't excuse other code in its file, or code inside the text", () => {
+  test("doesn't excuse other code in its file, or text that has code in it", () => {
     const { passes, output } = repoWhoseBranchRewords(
       shopName + instructionsAbout("SHOP.length > 100", "brief") + discount,
       settings,
@@ -350,7 +350,7 @@ describe("Text that another control covers, such as instructions to a model", ()
     assert.equal(passes, false, output);
     assert.match(output, /replace SHOP\.length > 100 with/);
     assert.match(output, /replace total > 100 with/);
-    assert.doesNotMatch(output, /with ``/);
+    assert.match(output, /src\/help\.ts:2: replace .* with ``/);
   });
 });
 

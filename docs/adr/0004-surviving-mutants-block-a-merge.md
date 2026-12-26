@@ -19,7 +19,9 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 
 Some text is judged by another control. The Help Bot's instructions to its model are one example: only the paid answer checks, which ask the real model, can tell whether they are right. A free test of such text would only repeat it. `coveredElsewhere` in `mutation-testing.json` names the file, the constant and the reason, which says what covers it. The entry stays when someone rewords the text, because an exception would lapse with every edit.
 
-It excuses only the mutant that removes the whole text, and only for a constant outside any function that holds nothing but text. Code inside the text's placeholders, and all other code in the file, is still checked. An entry that names any other constant has no effect.
+It excuses only the mutant that replaces the whole text, and only for a constant outside any function that holds nothing but text. The text's placeholders may hold only names, such as `${ADDRESS}`, so that no code goes unchecked with it. An entry that names any other constant has no effect, and all other code in the file is still checked.
+
+The repair agent may not change a file listed there, because its repair is merged without anyone running the other control.
 
 ## Unfinished work
 

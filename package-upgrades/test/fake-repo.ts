@@ -119,6 +119,7 @@ export class FakeRepo implements Repo {
       packageFileBefore: packageFile,
       packageFileAfter: packageFile,
       addedLines: [],
+      filesCoveredElsewhere: [],
       ...this.#setup.repair?.changes,
     };
   }

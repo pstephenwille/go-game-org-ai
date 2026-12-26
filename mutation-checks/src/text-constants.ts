@@ -12,9 +12,21 @@ export interface TextConstant {
   end: Position;
 }
 
+interface ConstantValue {
+  type: string;
+  expressions?: { type: string }[];
+}
+
 type Statement = ReturnType<typeof parseScript>["body"][number];
 
-const TEXT_TYPES = ["StringLiteral", "TemplateLiteral"];
+/** Code in a placeholder would go unchecked with the text around it, so only names may be there. */
+function holdsOnlyText(value: ConstantValue): boolean {
+  if (value.type === "StringLiteral") return true;
+  return (
+    value.type === "TemplateLiteral" &&
+    (value.expressions ?? []).every(({ type }) => type === "Identifier")
+  );
+}
 
 function findDeclaration(statement: Statement) {
   return statement.type === "ExportNamedDeclaration"
@@ -32,7 +44,7 @@ function findTextConstantsIn(statement: Statement): TextConstant[] {
   }
   return declaration.declarations.flatMap(({ id, init }) => {
     if (id.type !== "Identifier" || !init?.loc) return [];
-    if (!TEXT_TYPES.includes(init.type)) return [];
+    if (!holdsOnlyText(init)) return [];
     const { start, end } = init.loc;
     return [
       {

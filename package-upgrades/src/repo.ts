@@ -23,6 +23,8 @@ export interface ChangedFile {
 export interface RepairChanges {
   files: ChangedFile[];
   addedLines: string[];
+  /** Files with text that no check in CI judges. */
+  filesCoveredElsewhere: string[];
   packageFileBefore: string;
   packageFileAfter: string;
 }
