@@ -9,10 +9,14 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
-import { countJobs } from "./job-count.ts";
+import { countBrowserJobs, countJobs } from "./job-count.ts";
+import { restoreAfter } from "./restore-files.ts";
+import { SampleFiles } from "./sample-files.ts";
 import {
   CHANGED_LINES_IGNORER,
   type ChangedLinesOptions,
+  SAMPLE_REPORTER,
+  type SampleOptions,
   VERIFIED_VITEST_RUNNER,
 } from "./stryker-plugins.ts";
 import { readTestedMutants, type TestedMutants } from "./stryker-report.ts";
@@ -23,8 +27,15 @@ const STRYKER = join(
 );
 const PLUGINS = join(import.meta.dirname, "stryker-plugins.ts");
 const LONGEST_MUTANT_RUN_IN_MILLISECONDS = 300_000;
+/** One try is up to three runs, and a constant that every test loads takes nearly the whole suite each time. */
+const LONGEST_SAMPLED_RUN_IN_MILLISECONDS = 180_000;
+/** Browser tests are too slow to try every mutant (ADR 0004). */
+const BROWSER_SAMPLE = { mutants: 40, milliseconds: 5 * 60_000 };
+const NO_LIMIT = 0;
 /** A new test process starts a new database, before the tables of old tests slow it down. */
 const MUTANTS_PER_TEST_PROCESS = 25;
+/** Stryker moves its backup back in place, which fails between disks. */
+const FOLDER_ON_THE_REPOS_DISK = resolve("node_modules");
 const PATTERN_CHARACTERS = /[*?[\]{}()]/g;
 
 function matchExactly(file: string): string {
@@ -34,6 +45,7 @@ function matchExactly(file: string): string {
 function configureStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
+  testsRunInBrowser: boolean,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
     changedLines: Object.fromEntries(
@@ -44,27 +56,43 @@ function configureStryker(
     ),
     searchedFilesLog: join(directory, "searched-files.txt"),
   };
+  const sampleOptions: SampleOptions = testsRunInBrowser
+    ? { sample: { limits: BROWSER_SAMPLE, directory } }
+    : {};
   return {
     ...changedLinesOptions,
+    ...sampleOptions,
     mutate: Object.keys(changedLines).map(matchExactly),
     plugins: [PLUGINS],
     ignorers: [CHANGED_LINES_IGNORER],
     testRunner: VERIFIED_VITEST_RUNNER,
     vitest: { related: false },
-    concurrency: countJobs(),
-    maxTestRunnerReuse: MUTANTS_PER_TEST_PROCESS,
-    timeoutMS: LONGEST_MUTANT_RUN_IN_MILLISECONDS,
+    concurrency: testsRunInBrowser ? countBrowserJobs() : countJobs(),
+    maxTestRunnerReuse: testsRunInBrowser ? NO_LIMIT : MUTANTS_PER_TEST_PROCESS,
+    timeoutMS: testsRunInBrowser
+      ? LONGEST_SAMPLED_RUN_IN_MILLISECONDS
+      : LONGEST_MUTANT_RUN_IN_MILLISECONDS,
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
-    reporters: ["json"],
+    inPlace: testsRunInBrowser,
+    disableTypeChecks: false,
+    reporters: ["json", SAMPLE_REPORTER],
     jsonReporter: { fileName: join(directory, "report.json") },
     allowConsoleColors: false,
     warnings: { unknownOptions: false },
   };
 }
 
-function runStryker(changedLines: ChangedLinesByRepoPath, directory: string) {
-  const configuration = configureStryker(changedLines, directory);
+function runStryker(
+  changedLines: ChangedLinesByRepoPath,
+  directory: string,
+  testsRunInBrowser: boolean,
+) {
+  const configuration = configureStryker(
+    changedLines,
+    directory,
+    testsRunInBrowser,
+  );
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
   const { error, status } = spawnSync(
@@ -96,27 +124,46 @@ function requireEveryFileSearched(
   }
 }
 
+function createWorkingDirectory(testsRunInBrowser: boolean): string {
+  return mkdtempSync(
+    join(testsRunInBrowser ? FOLDER_ON_THE_REPOS_DISK : tmpdir(), "stryker-"),
+  );
+}
+
+function testInDirectory(
+  changedLines: ChangedLinesByRepoPath,
+  testsRunInBrowser: boolean,
+): TestedMutants {
+  const directory = createWorkingDirectory(testsRunInBrowser);
+  try {
+    const { searchedFilesLog, jsonReporter } = runStryker(
+      changedLines,
+      directory,
+      testsRunInBrowser,
+    );
+    requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
+    return readTestedMutants(
+      JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
+      changedLines,
+      testsRunInBrowser ? new SampleFiles(directory).listTried() : undefined,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 /** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
 export function testTypeScriptMutants(
   changedLines: ChangedLinesByRepoPath,
+  testsRunInBrowser: boolean,
 ): TestedMutants {
   if (!existsSync(STRYKER)) {
     throw new Error(
       `Stryker is not installed. Run npm ci in ${join(import.meta.dirname, "..")}.`,
     );
   }
-  const directory = mkdtempSync(join(tmpdir(), "stryker-"));
-  try {
-    const { searchedFilesLog, jsonReporter } = runStryker(
-      changedLines,
-      directory,
-    );
-    requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
-    return readTestedMutants(
-      JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
-      changedLines,
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const testMutants = () => testInDirectory(changedLines, testsRunInBrowser);
+  return testsRunInBrowser
+    ? restoreAfter(Object.keys(changedLines), testMutants)
+    : testMutants();
 }

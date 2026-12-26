@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import type { StrykerOptions } from "@stryker-mutator/api/core";
+import type { MutantTestPlan, StrykerOptions } from "@stryker-mutator/api/core";
 import type { Ignorer } from "@stryker-mutator/api/ignore";
 import {
   commonTokens,
@@ -10,15 +10,30 @@ import {
   PluginKind,
   tokens,
 } from "@stryker-mutator/api/plugin";
+import type {
+  MutationTestingPlanReadyEvent,
+  Reporter,
+} from "@stryker-mutator/api/report";
+import {
+  type MutantRunOptions,
+  type MutantRunResult,
+  MutantRunStatus,
+} from "@stryker-mutator/api/test-runner";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
 import { containsAnyLine } from "./line-range.ts";
+import { chooseSample, putSampleFirst } from "./mutant-sample.ts";
+import { SampleFiles } from "./sample-files.ts";
+import { allowSlowTests, type TestTimeouts } from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
 
 export { strykerValidationSchema } from "@stryker-mutator/vitest-runner";
 
 export const CHANGED_LINES_IGNORER = "changed-lines";
 export const VERIFIED_VITEST_RUNNER = "verified-vitest";
-const SHORTEST_TIMEOUT_IN_MILLISECONDS = 30_000;
+export const SAMPLE_REPORTER = "sample";
+
+const IGNORED = "Ignored";
+const NOT_TRIED = { status: MutantRunStatus.Survived, nrOfTests: 0 } as const;
 
 const NOT_ON_A_CHANGED_LINE = "Not on a changed line";
 
@@ -27,6 +42,20 @@ type ChangedLinesByAbsolutePath = Record<string, number[]>;
 export interface ChangedLinesOptions {
   changedLines: ChangedLinesByAbsolutePath;
   searchedFilesLog: string;
+}
+
+export interface SampleLimits {
+  mutants: number;
+  milliseconds: number;
+}
+
+/** Without these, every mutant is tried. */
+export interface SampleOptions {
+  sample?: { limits: SampleLimits; directory: string };
+}
+
+function readSampleOptions(options: StrykerOptions): SampleOptions["sample"] {
+  return (options as unknown as SampleOptions).sample;
 }
 
 interface SyntaxPath {
@@ -63,45 +92,80 @@ class ChangedLinesIgnorer implements Ignorer {
 }
 
 interface VitestInternals {
-  ctx: {
-    projects: { config: { testTimeout: number; hookTimeout: number } }[];
-  };
+  ctx: { projects: { config: TestTimeouts }[] };
 }
 
-/** Stryker can't pass timeouts to vitest, and a slow test that times out makes its mutant look caught. */
-function giveSlowTestsTime(vitestRunner: unknown): void {
-  for (const { config } of (vitestRunner as VitestInternals).ctx.projects) {
-    config.testTimeout = Math.max(
-      config.testTimeout,
-      SHORTEST_TIMEOUT_IN_MILLISECONDS,
-    );
-    config.hookTimeout = Math.max(
-      config.hookTimeout,
-      SHORTEST_TIMEOUT_IN_MILLISECONDS,
-    );
+/** Stryker can't pass timeouts to vitest. */
+function listTestConfigs(vitestRunner: unknown): TestTimeouts[] {
+  return (vitestRunner as VitestInternals).ctx.projects.map(
+    ({ config }) => config,
+  );
+}
+
+/** Stryker makes its plan before it tries the first mutant, so that is when the time starts. */
+class SampleReporter implements Reporter {
+  static inject = tokens(commonTokens.options);
+  readonly #options: SampleOptions["sample"];
+
+  constructor(options: StrykerOptions) {
+    this.#options = readSampleOptions(options);
+  }
+
+  onMutationTestingPlanReady({
+    mutantPlans,
+  }: MutationTestingPlanReadyEvent): void {
+    if (!this.#options) return;
+    const { limits, directory } = this.#options;
+    const mutants = mutantPlans
+      .map(({ mutant }) => mutant)
+      .filter(({ status }) => status !== IGNORED);
+    const mutantIds = chooseSample(mutants, limits.mutants);
+    putSampleFirst(mutantPlans as MutantTestPlan[], mutantIds);
+    new SampleFiles(directory).writeSample({
+      mutantIds,
+      endsAt: Date.now() + limits.milliseconds,
+    });
   }
 }
 
-class PatientVitestRunner extends VerifiedTestRunner {
+class RepoTestRunner extends VerifiedTestRunner {
   readonly #vitestRunner: unknown;
+  readonly #sampleFiles?: SampleFiles;
 
-  constructor(vitestRunner: ReturnType<(typeof vitestPlugins)[0]["factory"]>) {
+  constructor(
+    vitestRunner: ReturnType<(typeof vitestPlugins)[0]["factory"]>,
+    options: StrykerOptions,
+  ) {
     super(vitestRunner);
     this.#vitestRunner = vitestRunner;
+    const sample = readSampleOptions(options);
+    if (sample) this.#sampleFiles = new SampleFiles(sample.directory);
   }
 
   override async init(): Promise<void> {
     await super.init();
-    giveSlowTestsTime(this.#vitestRunner);
+    listTestConfigs(this.#vitestRunner).forEach(allowSlowTests);
+  }
+
+  override async mutantRun(
+    options: MutantRunOptions,
+  ): Promise<MutantRunResult> {
+    if (this.#sampleFiles?.startTrying(options.activeMutant.id) === false) {
+      return NOT_TRIED;
+    }
+    return super.mutantRun(options);
   }
 }
 
-function createPatientVitestRunner(
+function createRepoTestRunner(
   injector: Injector<PluginContext>,
-): PatientVitestRunner {
-  return new PatientVitestRunner(vitestPlugins[0].factory(injector));
+): RepoTestRunner {
+  return new RepoTestRunner(
+    vitestPlugins[0].factory(injector),
+    injector.resolve(commonTokens.options),
+  );
 }
-createPatientVitestRunner.inject = tokens(commonTokens.injector);
+createRepoTestRunner.inject = tokens(commonTokens.injector);
 
 export const strykerPlugins = [
   declareClassPlugin(
@@ -109,9 +173,10 @@ export const strykerPlugins = [
     CHANGED_LINES_IGNORER,
     ChangedLinesIgnorer,
   ),
+  declareClassPlugin(PluginKind.Reporter, SAMPLE_REPORTER, SampleReporter),
   declareFactoryPlugin(
     PluginKind.TestRunner,
     VERIFIED_VITEST_RUNNER,
-    createPatientVitestRunner,
+    createRepoTestRunner,
   ),
 ];

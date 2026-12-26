@@ -1,5 +1,18 @@
 import { SETTINGS_FILE } from "./settings.ts";
+import type { TestedMutants } from "./stryker-report.ts";
 import type { Survivor } from "./survivor.ts";
+
+export function describeTried({
+  mutantCount,
+  triedCount,
+}: Pick<TestedMutants, "mutantCount" | "triedCount">): string {
+  const mutants = `${mutantCount} mutants of the TypeScript lines this branch changed`;
+  if (triedCount === mutantCount) return `Stryker tried all ${mutants}.`;
+  if (triedCount === 0) {
+    throw new Error(`There was no time to try any of the ${mutants}.`);
+  }
+  return `Stryker tried ${triedCount} of the ${mutants}. The tests may miss some of the others.`;
+}
 
 export function describeAllowed(
   survivors: Survivor[],
@@ -7,7 +20,7 @@ export function describeAllowed(
 ): string {
   const survivorCount = survivors.length + coveredElsewhere.length;
   if (survivorCount === 0) {
-    return "The tests catch every mutant of the lines this branch changed.";
+    return "The tests catch every mutant that was tried of the lines this branch changed.";
   }
   const unfinishedCount = survivors.filter(
     ({ isUnfinished }) => isUnfinished,

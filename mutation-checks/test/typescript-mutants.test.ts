@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SampleRepo } from "./sample-repo.ts";
 
+/** Linux keeps this folder in memory, apart from every disk. */
+const OTHER_DISK = "/dev/shm";
 const ticket = "https://github.com/org/shop/issues/210";
 
 const untestedBefore = `export function isOdd(count: number): boolean {
@@ -146,7 +149,7 @@ test("a member gets a gift", () => {
     }).checkChangedMutants();
 
     assert.equal(passes, true, output);
-    assert.match(output, /0 mutants/);
+    assert.match(output, /all 0 mutants/);
   });
 
   test("passes when it changes no source", () => {
@@ -184,7 +187,7 @@ describe("A branch that renames a TypeScript file", () => {
       repoWhoseBranchRenamesShop("src/store.ts").checkChangedMutants();
 
     assert.equal(passes, true, output);
-    assert.match(output, /0 mutants/);
+    assert.match(output, /all 0 mutants/);
   });
 
   test("is checked on the lines it edits, also when the file becomes a React file", () => {
@@ -267,6 +270,167 @@ describe("A source file with another extension that Stryker can break", () => {
       assert.match(output, new RegExp(`can't check the code in ${file}`));
     });
   }
+});
+
+describe("A script in public/, which the site serves as it is", () => {
+  const worker = `self.addEventListener("push", (event) => {
+  event.show(event.unread > 9 ? "9+" : event.unread);
+});
+`;
+  const workerTest = `import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+test("a long list of messages is cut short", () => {
+  const shown = [];
+  const self = { addEventListener: (_type, handler) => {
+    handler({ unread: 10, show: (text) => shown.push(text) });
+  } };
+  new Function("self", readFileSync("public/worker.js", "utf8"))(self);
+  expect(shown).toEqual(["9+"]);
+});
+`;
+
+  test("is checked, although its tests load it without importing it", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      "public/worker.js": worker,
+      "test/worker.test.ts": workerTest,
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(
+      output,
+      /public\/worker\.js:2: replace event\.unread > 9 with true/,
+    );
+    assert.doesNotMatch(output, /replace event\.unread > 9 with false/);
+  });
+});
+
+describe("Tests that run in a browser, and so only in the repo's own folder", () => {
+  const testInItsOwnFolder = thoroughTest.replace(
+    "() => {",
+    '() => {\n  expect(existsSync(".git")).toBe(true);',
+  );
+  const onGitHub = { GITHUB_ACTIONS: "true" };
+  const changes = {
+    "src/shop.ts": untestedBefore + discount,
+    "test/shop.test.ts": `import { existsSync } from "node:fs";\n${testInItsOwnFolder}`,
+    "mutation-testing.json": '{ "testsRunInBrowser": true }',
+  };
+
+  test("are run there when the settings say so, and the code is left as it was", () => {
+    const repo = repoWhoseBranchChanges(changes);
+    const { passes, output } = repo.checkChangedMutants(onGitHub);
+
+    assert.equal(passes, true, output);
+    assert.match(output, /The tests catch every mutant/);
+    assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
+    assert.deepEqual(repo.listUnstagedChanges(), []);
+  });
+
+  test("find every unchanged file as it was, so that an interrupted check leaves little behind", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "test/unchanged.test.ts": `import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+test("the first test is as it was", () => {
+  expect(readFileSync("test/start.test.ts", "utf8")).toMatch(/^import/);
+});
+`,
+    }).checkChangedMutants(onGitHub);
+
+    assert.equal(passes, true, output);
+  });
+
+  test("leave the code as it was when temporary files are on another disk", {
+    skip: !existsSync(OTHER_DISK),
+  }, () => {
+    const repo = repoWhoseBranchChanges(changes);
+    const { passes, output } = repo.checkChangedMutants({
+      ...onGitHub,
+      TMPDIR: OTHER_DISK,
+    });
+
+    assert.equal(passes, true, output);
+    assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
+    assert.deepEqual(repo.listUnstagedChanges(), []);
+  });
+
+  test("leave the code as it was when Stryker is killed", () => {
+    const repo = repoWhoseBranchChanges({
+      ...changes,
+      "test/shop.test.ts": `import { test } from "vitest";
+
+test("runs until the system is out of memory", () => {
+  process.kill(process.ppid, "SIGKILL");
+  process.kill(process.pid, "SIGKILL");
+});
+`,
+    });
+    const { passes, output } = repo.checkChangedMutants(onGitHub);
+
+    assert.equal(passes, false, output);
+    assert.match(output, /Stryker could not finish/);
+    assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
+    assert.deepEqual(repo.listUnstagedChanges(), []);
+  });
+
+  test("stop the check when the settings don't say so", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "mutation-testing.json": "{}",
+    }).checkChangedMutants(onGitHub);
+
+    assert.equal(passes, false, output);
+  });
+
+  test("stop the check on a developer's computer, before it touches a file", () => {
+    const { passes, output } = repoWhoseBranchChanges(
+      changes,
+    ).checkChangedMutants({ GITHUB_ACTIONS: "" });
+
+    assert.equal(passes, false, output);
+    assert.match(output, /runs only on GitHub/);
+    assert.doesNotMatch(output, /Stryker/);
+  });
+
+  const discountNumbers = Array.from(Array(20).keys());
+  const manyDiscounts = discountNumbers
+    .map((number) =>
+      discount
+        .replace("isDiscounted", `isDiscounted${number}`)
+        .replace("100", String(number)),
+    )
+    .join("");
+
+  test("check a sample of a large change, and say how large it is", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "src/shop.ts": manyDiscounts,
+      "test/shop.test.ts": `import { expect, test } from "vitest";
+import * as shop from "../src/shop.ts";
+
+test.each(${JSON.stringify(discountNumbers)})("only a total over %d is discounted", (number) => {
+  expect(shop[\`isDiscounted\${number}\`](number + 1)).toBe(true);
+  expect(shop[\`isDiscounted\${number}\`](number)).toBe(false);
+});
+`,
+    }).checkChangedMutants(onGitHub);
+
+    assert.equal(passes, true, output);
+    assert.match(output, /Stryker tried 40 of the 1\d\d mutants/);
+  });
+
+  test("block a large change with every survivor in the sample", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "src/shop.ts": manyDiscounts,
+      "test/shop.test.ts": startTest,
+    }).checkChangedMutants(onGitHub);
+
+    assert.equal(passes, false, output);
+    assert.equal(output.match(/^- src\/shop\.ts:/gm)?.length, 40);
+  });
 });
 
 describe("Unfinished TypeScript with a ticket", () => {

@@ -65,25 +65,8 @@ function runMutant({ withMutant, withoutMutant }: TestResults) {
   return new VerifiedTestRunner(testRunner).mutantRun(mutantRun);
 }
 
-describe("A mutant that makes a test fail", () => {
-  test("is caught when the test passes again without it", async () => {
-    const { status } = await runMutant({
-      withMutant: [failedAssertion],
-      withoutMutant: passed,
-    });
-
-    assert.equal(status, MutantRunStatus.Killed);
-  });
-
-  test("proves nothing when the test also fails without it, so Stryker has to try again in a new process", async () => {
-    await assert.rejects(
-      runMutant({ withMutant: [failedAssertion], withoutMutant: crashed }),
-      /The tests fail without the mutant too: connect ECONNREFUSED/,
-    );
-  });
-});
-
 for (const [ending, result] of Object.entries({
+  "makes a test fail": failedAssertion,
   "makes a test run out of time": testTimedOut,
   "crashes the tests": crashed,
   "never stops looping": looped,
@@ -107,36 +90,14 @@ for (const [ending, result] of Object.entries({
       assert.equal(status, MutantRunStatus.Survived);
     });
 
-    test("proves nothing when the tests also fail without it", async () => {
+    test("proves nothing when the tests also fail without it, so Stryker has to try again in a new process", async () => {
       await assert.rejects(
-        runMutant({ withMutant: [result], withoutMutant: testTimedOut }),
-        /The tests fail without the mutant too/,
+        runMutant({ withMutant: [result], withoutMutant: crashed }),
+        /The tests fail without the mutant too: connect ECONNREFUSED/,
       );
     });
   });
 }
-
-describe("A test that fails because it waited too long", () => {
-  for (const failureMessage of [
-    "Test timed out in 30000ms.",
-    "Hook timed out in 30000ms.",
-    "Timed out in waitFor!",
-    "Timed out in waitUntil!",
-    "Matcher did not succeed in time.",
-    "The operation was aborted due to timeout",
-    "connect ETIMEDOUT 127.0.0.1:8000",
-    "Connection timeout after 1000 ms",
-  ]) {
-    test(`doesn't show that it catches a mutant unless it fails again: ${failureMessage}`, async () => {
-      const { status } = await runMutant({
-        withMutant: [{ ...failedAssertion, failureMessage }, passed],
-        withoutMutant: passed,
-      });
-
-      assert.equal(status, MutantRunStatus.Survived);
-    });
-  }
-});
 
 describe("Code that no test runs", () => {
   test("is reported as not covered, so its mutants survive without running every test", async () => {

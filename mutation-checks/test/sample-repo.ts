@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -16,10 +23,7 @@ export class SampleRepo {
   readonly directory = mkdtempSync(join(tmpdir(), "sample-repo-"));
 
   constructor(files: Record<string, string>) {
-    symlinkSync(
-      join(MUTATION_CHECKS, "node_modules"),
-      join(this.directory, "node_modules"),
-    );
+    this.#installPackages();
     this.write({
       "package.json": '{ "type": "module" }',
       ".gitignore": "node_modules",
@@ -31,12 +35,31 @@ export class SampleRepo {
     this.#git("switch", "--quiet", "--create", "change");
   }
 
+  #installPackages(): void {
+    const installed = join(MUTATION_CHECKS, "node_modules");
+    const packages = join(this.directory, "node_modules");
+    mkdirSync(packages);
+    for (const name of readdirSync(installed)) {
+      symlinkSync(join(installed, name), join(packages, name));
+    }
+  }
+
   write(files: Record<string, string>): void {
     for (const [file, content] of Object.entries(files)) {
       const path = join(this.directory, file);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, content);
     }
+  }
+
+  read(file: string): string {
+    return readFileSync(join(this.directory, file), "utf8");
+  }
+
+  listUnstagedChanges(): string[] {
+    return this.#git("ls-files", "--modified", "--others", "--exclude-standard")
+      .split("\n")
+      .filter((file) => file !== "");
   }
 
   move(from: string, to: string): void {
@@ -47,8 +70,12 @@ export class SampleRepo {
     this.#git("add", ".");
   }
 
-  checkChangedMutants(): CheckResult {
-    return this.#runCheck("check-changed-mutants-cli.ts", [MAIN_BRANCH]);
+  checkChangedMutants(environment: NodeJS.ProcessEnv = {}): CheckResult {
+    return this.#runCheck(
+      "check-changed-mutants-cli.ts",
+      [MAIN_BRANCH],
+      environment,
+    );
   }
 
   checkUnfinishedWorkWithoutTickets(): CheckResult {
@@ -75,8 +102,8 @@ export class SampleRepo {
     return { passes: status === 0, output: stdout + stderr };
   }
 
-  #git(...gitArguments: string[]): void {
-    execFileSync(
+  #git(...gitArguments: string[]): string {
+    return execFileSync(
       "git",
       [
         "-c",
@@ -85,7 +112,7 @@ export class SampleRepo {
         "user.email=test@example.com",
         ...gitArguments,
       ],
-      { cwd: this.directory },
+      { cwd: this.directory, encoding: "utf8" },
     );
   }
 }

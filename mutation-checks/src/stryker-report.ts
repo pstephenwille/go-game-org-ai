@@ -10,6 +10,7 @@ import {
 import { findUnfinishedFunctions } from "./unfinished-functions.ts";
 
 export interface StrykerMutant {
+  id: string;
   status: string;
   statusReason?: string;
   replacement?: string;
@@ -22,6 +23,7 @@ export interface StrykerReport {
 
 export interface TestedMutants {
   mutantCount: number;
+  triedCount: number;
   survivors: Survivor[];
 }
 
@@ -31,6 +33,7 @@ interface SpecialCode {
 }
 
 interface TestedMutant {
+  id: string;
   status: string;
   statusReason?: string;
   survivor: Survivor;
@@ -120,6 +123,7 @@ function listTestedMutants(
     return mutants
       .filter((mutant) => !isRightlyIgnored(mutant, changedLines[file]))
       .map((mutant) => ({
+        id: mutant.id,
         status: mutant.status,
         statusReason: mutant.statusReason,
         survivor: describeMutant(file, source, mutant, specialCode),
@@ -141,15 +145,21 @@ function requireConclusiveResults(mutants: TestedMutant[]): void {
   );
 }
 
+/** Without `triedIds`, Stryker tried every mutant. */
 export function readTestedMutants(
   report: StrykerReport,
   changedLines: ChangedLinesByRepoPath,
+  triedIds?: string[],
 ): TestedMutants {
   const mutants = listTestedMutants(report, changedLines);
-  requireConclusiveResults(mutants);
+  const tried = triedIds
+    ? mutants.filter(({ id }) => triedIds.includes(id))
+    : mutants;
+  requireConclusiveResults(tried);
   return {
     mutantCount: mutants.length,
-    survivors: mutants
+    triedCount: tried.length,
+    survivors: tried
       .filter(({ status }) => NOT_CAUGHT.includes(status))
       .map(({ survivor }) => survivor),
   };
