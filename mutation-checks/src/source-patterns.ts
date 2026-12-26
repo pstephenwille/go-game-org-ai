@@ -23,6 +23,7 @@ export function inSourceFolder(pattern: string): string {
 }
 
 /** A site serves the scripts in public/ as they are, so they are source too. */
-export const SCRIPT_SOURCES = ["src", "public"].flatMap((folder) =>
-  SCRIPT_FILES.map((pattern) => `${folder}/${pattern}`),
-);
+export const SCRIPT_SOURCES = [
+  ...SCRIPT_FILES.map(inSourceFolder),
+  ...SCRIPT_FILES.map((pattern) => `public/${pattern}`),
+];

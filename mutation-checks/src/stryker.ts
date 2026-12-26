@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { countJobs } from "./job-count.ts";
+import { restoreAfter } from "./restore-files.ts";
 import {
   CHANGED_LINES_IGNORER,
   type ChangedLinesOptions,
@@ -25,6 +26,8 @@ const PLUGINS = join(import.meta.dirname, "stryker-plugins.ts");
 const LONGEST_MUTANT_RUN_IN_MILLISECONDS = 300_000;
 /** A new test process starts a new database, before the tables of old tests slow it down. */
 const MUTANTS_PER_TEST_PROCESS = 25;
+/** Stryker moves its backup back in place, which fails between disks. */
+const FOLDER_ON_THE_REPOS_DISK = resolve("node_modules");
 const PATTERN_CHARACTERS = /[*?[\]{}()]/g;
 
 function matchExactly(file: string): string {
@@ -103,17 +106,17 @@ function requireEveryFileSearched(
   }
 }
 
-/** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
-export function testTypeScriptMutants(
+function createWorkingDirectory(inPlace: boolean): string {
+  return mkdtempSync(
+    join(inPlace ? FOLDER_ON_THE_REPOS_DISK : tmpdir(), "stryker-"),
+  );
+}
+
+function testInDirectory(
   changedLines: ChangedLinesByRepoPath,
   inPlace: boolean,
 ): TestedMutants {
-  if (!existsSync(STRYKER)) {
-    throw new Error(
-      `Stryker is not installed. Run npm ci in ${join(import.meta.dirname, "..")}.`,
-    );
-  }
-  const directory = mkdtempSync(join(tmpdir(), "stryker-"));
+  const directory = createWorkingDirectory(inPlace);
   try {
     const { searchedFilesLog, jsonReporter } = runStryker(
       changedLines,
@@ -128,4 +131,20 @@ export function testTypeScriptMutants(
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+/** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
+export function testTypeScriptMutants(
+  changedLines: ChangedLinesByRepoPath,
+  inPlace: boolean,
+): TestedMutants {
+  if (!existsSync(STRYKER)) {
+    throw new Error(
+      `Stryker is not installed. Run npm ci in ${join(import.meta.dirname, "..")}.`,
+    );
+  }
+  const testMutants = () => testInDirectory(changedLines, inPlace);
+  return inPlace
+    ? restoreAfter(Object.keys(changedLines), testMutants)
+    : testMutants();
 }

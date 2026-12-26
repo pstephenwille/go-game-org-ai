@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
@@ -22,10 +23,7 @@ export class SampleRepo {
   readonly directory = mkdtempSync(join(tmpdir(), "sample-repo-"));
 
   constructor(files: Record<string, string>) {
-    symlinkSync(
-      join(MUTATION_CHECKS, "node_modules"),
-      join(this.directory, "node_modules"),
-    );
+    this.#installPackages();
     this.write({
       "package.json": '{ "type": "module" }',
       ".gitignore": "node_modules",
@@ -35,6 +33,15 @@ export class SampleRepo {
     this.#git("add", ".");
     this.#git("commit", "--quiet", "--message", "Start");
     this.#git("switch", "--quiet", "--create", "change");
+  }
+
+  #installPackages(): void {
+    const installed = join(MUTATION_CHECKS, "node_modules");
+    const packages = join(this.directory, "node_modules");
+    mkdirSync(packages);
+    for (const name of readdirSync(installed)) {
+      symlinkSync(join(installed, name), join(packages, name));
+    }
   }
 
   write(files: Record<string, string>): void {
@@ -63,8 +70,12 @@ export class SampleRepo {
     this.#git("add", ".");
   }
 
-  checkChangedMutants(): CheckResult {
-    return this.#runCheck("check-changed-mutants-cli.ts", [MAIN_BRANCH]);
+  checkChangedMutants(environment: NodeJS.ProcessEnv = {}): CheckResult {
+    return this.#runCheck(
+      "check-changed-mutants-cli.ts",
+      [MAIN_BRANCH],
+      environment,
+    );
   }
 
   checkUnfinishedWorkWithoutTickets(): CheckResult {

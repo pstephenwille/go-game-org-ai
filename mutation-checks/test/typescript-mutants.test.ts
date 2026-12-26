@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { describe, test } from "node:test";
 import { SampleRepo } from "./sample-repo.ts";
 
+/** Linux keeps this folder in memory, apart from every disk. */
+const OTHER_DISK = "/dev/shm";
 const ticket = "https://github.com/org/shop/issues/210";
 
 const untestedBefore = `export function isOdd(count: number): boolean {
@@ -336,6 +339,36 @@ test("the first test is as it was", () => {
     }).checkChangedMutants();
 
     assert.equal(passes, true, output);
+  });
+
+  test("leave the code as it was when temporary files are on another disk", {
+    skip: !existsSync(OTHER_DISK),
+  }, () => {
+    const repo = repoWhoseBranchChanges(changes);
+    const { passes, output } = repo.checkChangedMutants({ TMPDIR: OTHER_DISK });
+
+    assert.equal(passes, true, output);
+    assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
+    assert.deepEqual(repo.listUnstagedChanges(), []);
+  });
+
+  test("leave the code as it was when Stryker is killed", () => {
+    const repo = repoWhoseBranchChanges({
+      ...changes,
+      "test/shop.test.ts": `import { test } from "vitest";
+
+test("runs until the system is out of memory", () => {
+  process.kill(process.ppid, "SIGKILL");
+  process.kill(process.pid, "SIGKILL");
+});
+`,
+    });
+    const { passes, output } = repo.checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /Stryker could not finish/);
+    assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
+    assert.deepEqual(repo.listUnstagedChanges(), []);
   });
 
   test("stop the check when the settings don't say so", () => {

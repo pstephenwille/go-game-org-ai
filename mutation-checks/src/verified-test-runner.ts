@@ -59,7 +59,7 @@ export class VerifiedTestRunner implements TestRunner {
     const result = await this.#testRunner.mutantRun(options);
     if (result.status === MutantRunStatus.Survived) return result;
     await this.#requirePassWithoutMutant(options, result);
-    return this.#failAgain(options);
+    return this.#runAgain(options);
   }
 
   async #requirePassWithoutMutant(
@@ -82,7 +82,7 @@ export class VerifiedTestRunner implements TestRunner {
     }
   }
 
-  async #failAgain(options: MutantRunOptions): Promise<MutantRunResult> {
+  async #runAgain(options: MutantRunOptions): Promise<MutantRunResult> {
     const result = await this.#testRunner.mutantRun(options);
     if (
       result.status === MutantRunStatus.Survived ||
