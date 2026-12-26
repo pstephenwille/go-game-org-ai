@@ -11,8 +11,9 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 - The action installs Stryker and configures it, so a repo only has to use the action. A repo's own Stryker configuration is not read, because it could hide mutants without a reason.
 - Stryker breaks everything that contains a changed line, such as a condition over several lines of which one changed.
 - A slow or stopped database fails tests just as a mutant does. So a mutant counts as caught only if the tests that failed pass again without it, and then the tests fail a second time with it, for whatever reason. This holds for every failure, because Stryker doesn't always say that a test ran out of time. A browser test that waited in vain for an element looks like any other.
-- Tests get at least 30 seconds before they time out, and a new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
-- Stryker tests a copy of the repo. `testInPlace` in `mutation-testing.json` makes it change the repo's own files instead and put them back afterward, also when it is interrupted. The website needs it, because Vite won't serve the engine's WebAssembly from outside the project.
+- Tests get at least 30 seconds before they time out, because a slow database can hold them up. Browser tests keep their own limit: one whose element is gone waits for all of it, which would make the check too slow.
+- A new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
+- Stryker tests a copy of the repo. `testInPlace` in `mutation-testing.json` makes it break the changed files in the repo itself and put them back afterward, also when it is interrupted. The website needs it, because Vite won't serve the engine's WebAssembly from outside the project.
 - The check fails when Stryker can't tell whether a mutant is caught, or didn't look at a changed file.
 - Stryker has no type checking here, because its type checker needs a compiler API that TypeScript 7 no longer has. A mutant that only the compiler would refuse needs a test or an exception.
 

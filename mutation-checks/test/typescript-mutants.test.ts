@@ -323,6 +323,21 @@ describe("Tests that only work in the repo's own folder", () => {
     assert.deepEqual(repo.listUnstagedChanges(), []);
   });
 
+  test("find every unchanged file as it was, so that an interrupted check leaves little behind", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "test/unchanged.test.ts": `import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+test("the first test is as it was", () => {
+  expect(readFileSync("test/start.test.ts", "utf8")).toMatch(/^import/);
+});
+`,
+    }).checkChangedMutants();
+
+    assert.equal(passes, true, output);
+  });
+
   test("stop the check when the settings don't say so", () => {
     const { passes, output } = repoWhoseBranchChanges({
       ...changes,

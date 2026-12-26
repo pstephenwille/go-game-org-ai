@@ -58,6 +58,7 @@ function configureStryker(
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
     inPlace,
+    disableTypeChecks: false,
     reporters: ["json"],
     jsonReporter: { fileName: join(directory, "report.json") },
     allowConsoleColors: false,

@@ -28,7 +28,8 @@ function describeFailure(result: MutantRunResult): string {
 /**
  * A stopped or slow database fails tests just as a mutant does.
  * So a mutant counts as caught only if the same tests pass again without it,
- * and then fail a second time with it. When they fail without it too, it throws, and Stryker tries the mutant again
+ * and then fail a second time with it.
+ * When they fail without it too, it throws, and Stryker tries the mutant again
  * in a new process with a new database before it gives up.
  */
 export class VerifiedTestRunner implements TestRunner {

@@ -64,13 +64,24 @@ class ChangedLinesIgnorer implements Ignorer {
 
 interface VitestInternals {
   ctx: {
-    projects: { config: { testTimeout: number; hookTimeout: number } }[];
+    projects: {
+      config: {
+        testTimeout: number;
+        hookTimeout: number;
+        browser: { enabled: boolean };
+      };
+    }[];
   };
 }
 
-/** Stryker can't pass timeouts to vitest, and a slow test that times out makes its mutant look caught. */
+/**
+ * Stryker can't pass timeouts to vitest, and a slow test that times out makes its mutant look caught.
+ * Browser tests keep their own timeout. One whose element is gone waits for all of it,
+ * and after 30 seconds of that the next run sometimes never ended.
+ */
 function giveSlowTestsTime(vitestRunner: unknown): void {
   for (const { config } of (vitestRunner as VitestInternals).ctx.projects) {
+    if (config.browser.enabled) continue;
     config.testTimeout = Math.max(
       config.testTimeout,
       SHORTEST_TIMEOUT_IN_MILLISECONDS,
