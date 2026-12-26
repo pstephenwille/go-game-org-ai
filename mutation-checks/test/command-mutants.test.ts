@@ -23,6 +23,7 @@ function mutantOfLine(lineNumber: 1 | 2): Mutant {
     lineNumber,
     line,
     mutation: `replace ${line}`,
+    isUnfinished: false,
     mutatedSource: changed.join("\n"),
   };
 }

@@ -14,6 +14,7 @@ describe("A repair that may be merged", () => {
     assert.deepEqual(
       findBrokenRules(upgrades, {
         files: [repairedSource],
+        addedLines: [],
         packageFileBefore: packageFile,
         packageFileAfter: packageFile,
       }),
@@ -26,6 +27,7 @@ describe("A repair that may not be merged", () => {
   test("moves a shared package back to an older version", () => {
     const [brokenRule] = findBrokenRules(upgrades, {
       files: [repairedSource],
+      addedLines: [],
       packageFileBefore: packageFile,
       packageFileAfter: packageFile.replace("0.24.0", "0.23.0"),
     });
@@ -36,6 +38,7 @@ describe("A repair that may not be merged", () => {
   test("changes the scripts that run the checks", () => {
     const [brokenRule] = findBrokenRules(upgrades, {
       files: [repairedSource],
+      addedLines: [],
       packageFileBefore: packageFile,
       packageFileAfter: packageFile.replace("vitest run", "true"),
     });
@@ -52,11 +55,29 @@ describe("A repair that may not be merged", () => {
     ]) {
       const [brokenRule] = findBrokenRules(upgrades, {
         files: [{ path, status: "modified" }],
+        addedLines: [],
         packageFileBefore: packageFile,
         packageFileAfter: packageFile,
       });
 
       assert.match(brokenRule, new RegExp(path));
+    }
+  });
+
+  test("leaves work unfinished, by skipping a test or marking code as unfinished", () => {
+    for (const addedLine of [
+      "#[ignore]",
+      'test.skip("captures a group", () => {});',
+      " * Unfinished: https://github.com/org/shop/issues/210",
+    ]) {
+      const [brokenRule] = findBrokenRules(upgrades, {
+        files: [repairedSource],
+        addedLines: [addedLine],
+        packageFileBefore: packageFile,
+        packageFileAfter: packageFile,
+      });
+
+      assert.match(brokenRule, /unfinished/);
     }
   });
 });

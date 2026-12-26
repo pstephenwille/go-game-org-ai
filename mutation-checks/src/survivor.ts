@@ -5,6 +5,8 @@ export interface Survivor {
   /** The unchanged source line where the mutant starts, without its indentation. */
   line: string;
   mutation: string;
+  /** Whether its function is marked unfinished, with a ticket. */
+  isUnfinished: boolean;
 }
 
 export interface Mutant extends Survivor {

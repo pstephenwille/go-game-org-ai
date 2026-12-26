@@ -20,5 +20,5 @@ The org's Claude Code plugin marketplace. `plugins/core` is enabled in every rep
 - `plugins/core/servers/domain.js` is built from `domain-mcp-server/`. Never edit it; run `npm run build` and commit the result.
 - Domain repos pin `actions/` by version tag, so tag a release after changing `actions/` or `domain-checks/`. The layout they enforce is in `docs/domain-package-layout.md`; keep it, `domain-checks/` and `domain-mcp-server/` in step.
 - `actions/upgrade-shared-packages`, `actions/start-package-upgrades` and `package-upgrades/` run in every repo from `main`, so a merge here takes effect everywhere at once (ADR 0002). `package-upgrades/` also starts the agent that repairs a failed upgrade and merges its own fix; keep its limits and its lack of GitHub access (ADR 0003).
-- `actions/check-changed-mutants` and `mutation-checks/` decide whether a repo's tests are good enough to merge (ADR 0004). Repos pin the action by version tag. The repair agent may not change a repo's `mutation-testing.json`.
+- `actions/check-changed-mutants`, `actions/check-unfinished-work` and `mutation-checks/` decide whether a repo's tests are good enough to merge (ADR 0004). Repos pin the action by version tag. The repair agent may not change a repo's `mutation-testing.json`.
 - Engineering terms are defined in `GLOSSARY.md`.

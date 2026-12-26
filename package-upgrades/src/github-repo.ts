@@ -211,6 +211,7 @@ export class GitHubRepo implements Repo {
     );
     return {
       files: this.#listRepairedFiles(),
+      addedLines: this.#listAddedLines(),
       packageFileBefore: run(
         "git",
         "show",
@@ -234,6 +235,13 @@ export class GitHubRepo implements Repo {
         const [status, path] = line.split("\t");
         return { path, status: FILE_STATUSES[status] ?? "modified" };
       });
+  }
+
+  #listAddedLines(): string[] {
+    return run("git", "diff", "--unified=0", this.#upgradeCommit, "HEAD")
+      .split("\n")
+      .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+      .map((line) => line.slice(1));
   }
 
   openPullRequest(body: string) {

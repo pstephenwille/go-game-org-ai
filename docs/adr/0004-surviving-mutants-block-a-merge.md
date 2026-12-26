@@ -6,10 +6,22 @@ A survivor needs a test, whose expected result comes from the spec or glossary a
 
 The repair agent can't change `mutation-testing.json`. When it finds a mutant that makes no difference, it stops and asks the owner.
 
+## Unfinished work
+
+Unfinished work may merge if a ticket keeps track of it, so that it can't be forgotten:
+
+- A skipped test has a block comment directly above it with the full URL of its ticket.
+- An unfinished function has a block comment that says `Unfinished:` and gives the full URL. Mutants of that function may survive.
+
+A ticket is an issue on GitHub that is still open. A pull request fails once it is closed, until the skip or the mark is gone; releases and upgrades don't, since they have nothing to do with it. `actions/check-unfinished-work` checks this. The repair agent may leave nothing unfinished.
+
+A ticket makes unfinished work tracked, not safe. Merging deploys to the live site or publishes a package, so no link, button or address may lead to an unfinished feature. No check can tell, so that is a rule for agents.
+
 ## Considered Options
 
 - **Report survivors without blocking**: rejected. Agents merge once CI passes, so nobody would act on a report.
 - **Check all the code on every pull request**: rejected. It is slow, and old gaps would block unrelated work.
+- **Refuse every skipped test**: rejected. A feature can be merged before it is ready to be tested.
 - **Block when a repo's score falls**: rejected. A score hides which line is untested, and one new gap can hide behind a new test elsewhere.
 
 ## Consequences
