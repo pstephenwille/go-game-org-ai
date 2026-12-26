@@ -12,10 +12,10 @@ const CHECK_CHANGED_MUTANTS = join(
   "mutation-checks/src/check-changed-mutants-cli.ts",
 );
 
-export function writeRepairPrompt({
-  upgrades,
-  failedChecksLog,
-}: RepairRequest): string {
+export function writeRepairPrompt(
+  { upgrades, failedChecksLog }: RepairRequest,
+  mainBranch: string,
+): string {
   return `This repo's checks fail after an upgrade of the org's shared packages. Make the repo work with the new versions.
 
 ${listUpgrades(upgrades)}
@@ -25,7 +25,7 @@ The upgrade is already committed on the current branch, and its packages are ins
 1. Find the cause. Compare what the repo uses with what the new version offers in \`node_modules\`, including its contracts, glossaries and decisions.
 2. Rerun the failing check here. \`.github/workflows/check.yml\` lists every check, and the tools to install before it runs. You can download tools, but you have no \`sudo\` and no Docker. If \`DYNAMODB_LOCAL_ENDPOINT\` is set, DynamoDB Local is already running there and the tests use it. For Playwright, leave out \`--with-deps\`.
 3. Fix the cause in the repo's code, following its CLAUDE.md.
-4. Run every check in \`check.yml\` again, and report the repair as done only if all of them pass. If it uses the \`check-changed-mutants\` action, run that check with \`node ${CHECK_CHANGED_MUTANTS}\`. What it needs for TypeScript is installed. For Rust, first run \`${INSTALL_CARGO_MUTANTS} <directory>\` and add that directory to \`PATH\`. Add a test for each mutant it lists. If one makes no difference to what the code does, stop and report that, because only the owner may allow an exception.
+4. Run every check in \`check.yml\` again, and report the repair as done only if all of them pass. If it uses the \`check-changed-mutants\` action, run that check with \`node ${CHECK_CHANGED_MUTANTS} origin/${mainBranch}\`. What it needs for TypeScript is installed. For Rust, first run \`${INSTALL_CARGO_MUTANTS} <directory>\` and add that directory to \`PATH\`. Add a test for each mutant it lists. If one makes no difference to what the code does, stop and report that, because only the owner may allow an exception.
 
 Change an existing test only if the new version made what it expects wrong, never to get a failure out of the way. Report each one you change or delete, and why.
 

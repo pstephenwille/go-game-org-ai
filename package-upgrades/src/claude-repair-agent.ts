@@ -85,9 +85,11 @@ function readFailedRun(error: unknown): AgentReport {
 
 export class ClaudeRepairAgent implements RepairAgent {
   readonly #claudeApiKey: string;
+  readonly #mainBranch: string;
 
-  constructor(claudeApiKey: string) {
+  constructor(claudeApiKey: string, mainBranch: string) {
     this.#claudeApiKey = claudeApiKey;
+    this.#mainBranch = mainBranch;
   }
 
   repair(request: RepairRequest): AgentReport {
@@ -120,7 +122,7 @@ export class ClaudeRepairAgent implements RepairAgent {
           {
             encoding: "utf8",
             env: buildAgentEnvironment(this.#claudeApiKey),
-            input: writeRepairPrompt(request),
+            input: writeRepairPrompt(request, this.#mainBranch),
             stdio: ["pipe", "pipe", "inherit"],
             timeout: TIME_LIMIT_IN_MINUTES * MILLISECONDS_PER_MINUTE,
           },
