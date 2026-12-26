@@ -23,6 +23,7 @@ import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner"
 import { containsAnyLine } from "./line-range.ts";
 import { chooseSample, putSampleFirst } from "./mutant-sample.ts";
 import { SampleFiles } from "./sample-files.ts";
+import { isSpaceBetweenElements } from "./space-between-elements.ts";
 import { allowSlowTests, type TestTimeouts } from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
 
@@ -36,6 +37,7 @@ const IGNORED = "Ignored";
 const NOT_TRIED = { status: MutantRunStatus.Survived, nrOfTests: 0 } as const;
 
 const NOT_ON_A_CHANGED_LINE = "Not on a changed line";
+const SPACE_BETWEEN_ELEMENTS = "A space between two elements";
 
 type ChangedLinesByAbsolutePath = Record<string, number[]>;
 
@@ -63,6 +65,7 @@ interface SyntaxPath {
     type: string;
     loc?: { start: { line: number }; end: { line: number } } | null;
   };
+  parentPath?: SyntaxPath | null;
   hub: { file: { opts: { filename: string } } };
 }
 
@@ -81,6 +84,8 @@ class ChangedLinesIgnorer implements Ignorer {
       appendFileSync(this.#options.searchedFilesLog, `${filename}\n`);
       return undefined;
     }
+    if (isSpaceBetweenElements(path as SyntaxPath))
+      return SPACE_BETWEEN_ELEMENTS;
     const { loc } = node;
     if (!loc) return undefined;
     const hasChangedLine = containsAnyLine(
