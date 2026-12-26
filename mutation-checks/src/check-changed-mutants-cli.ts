@@ -59,14 +59,14 @@ function checkRust(
 /** Loads Stryker only when TypeScript changed, so a Rust repo doesn't have to install it. */
 async function checkTypeScript(
   baseBranch: string,
-  testInPlace: boolean,
+  testsRunInBrowser: boolean,
 ): Promise<Survivor[]> {
   const changedLines = findChangedLines(baseBranch, SCRIPT_SOURCES);
   if (Object.keys(changedLines).length === 0) return [];
   const { testTypeScriptMutants } = await import("./stryker.ts");
   const { mutantCount, survivors } = testTypeScriptMutants(
     changedLines,
-    testInPlace,
+    testsRunInBrowser,
   );
   console.log(
     `Stryker made ${mutantCount} mutants of the TypeScript lines this branch changed.`,
@@ -75,7 +75,7 @@ async function checkTypeScript(
 }
 
 const baseBranch = process.argv[2] ?? "origin/main";
-const { exceptions, coveredElsewhere, testInPlace, testedByCommand } =
+const { exceptions, coveredElsewhere, testsRunInBrowser, testedByCommand } =
   readSettings(
     existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
   );
@@ -106,7 +106,7 @@ if (changedPages.length > 0) {
 
 const allSurvivors = [
   ...checkRust(baseBranch, testedByCommand),
-  ...(await checkTypeScript(baseBranch, testInPlace)),
+  ...(await checkTypeScript(baseBranch, testsRunInBrowser)),
 ];
 const survivorsCoveredElsewhere = allSurvivors.filter((survivor) =>
   isCoveredElsewhere(survivor, coveredElsewhere),

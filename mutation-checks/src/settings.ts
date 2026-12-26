@@ -32,10 +32,10 @@ export interface Settings {
   exceptions: Exception[];
   coveredElsewhere: CoveredElsewhere[];
   /**
-   * Stryker normally tests a copy of the repo. Some tests only work in the
-   * repo's own folder, such as those of a site whose server refuses files outside it.
+   * Vite serves a browser only what is in the repo's own folder, so Stryker
+   * can't test a copy of the repo as it does elsewhere.
    */
-  testInPlace: boolean;
+  testsRunInBrowser: boolean;
   /** Files whose tests the mutation tool can't run itself. */
   testedByCommand?: TestedByCommand;
 }
@@ -65,10 +65,10 @@ export function readSettings(json: string): Settings {
   const {
     exceptions = [],
     coveredElsewhere = [],
-    testInPlace = false,
+    testsRunInBrowser = false,
     testedByCommand,
   }: Partial<Settings> = JSON.parse(json);
   requireFields("exception", exceptions, EXCEPTION_FIELDS);
   requireFields("coveredElsewhere", coveredElsewhere, COVERED_ELSEWHERE_FIELDS);
-  return { exceptions, coveredElsewhere, testInPlace, testedByCommand };
+  return { exceptions, coveredElsewhere, testsRunInBrowser, testedByCommand };
 }

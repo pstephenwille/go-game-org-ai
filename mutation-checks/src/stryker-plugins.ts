@@ -10,15 +10,23 @@ import {
   PluginKind,
   tokens,
 } from "@stryker-mutator/api/plugin";
+import type {
+  MutantRunOptions,
+  MutantRunResult,
+} from "@stryker-mutator/api/test-runner";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
 import { containsAnyLine } from "./line-range.ts";
+import {
+  allowSlowTests,
+  limitBrowserTests,
+  type TestTimeouts,
+} from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
 
 export { strykerValidationSchema } from "@stryker-mutator/vitest-runner";
 
 export const CHANGED_LINES_IGNORER = "changed-lines";
 export const VERIFIED_VITEST_RUNNER = "verified-vitest";
-const SHORTEST_TIMEOUT_IN_MILLISECONDS = 30_000;
 
 const NOT_ON_A_CHANGED_LINE = "Not on a changed line";
 
@@ -63,37 +71,17 @@ class ChangedLinesIgnorer implements Ignorer {
 }
 
 interface VitestInternals {
-  ctx: {
-    projects: {
-      config: {
-        testTimeout: number;
-        hookTimeout: number;
-        browser: { enabled: boolean };
-      };
-    }[];
-  };
+  ctx: { projects: { config: TestTimeouts }[] };
 }
 
-/**
- * Stryker can't pass timeouts to vitest, and a slow test that times out makes its mutant look caught.
- * Browser tests keep their own timeout. One whose element is gone waits for all of it,
- * and after 30 seconds of that the next run sometimes never ended.
- */
-function giveSlowTestsTime(vitestRunner: unknown): void {
-  for (const { config } of (vitestRunner as VitestInternals).ctx.projects) {
-    if (config.browser.enabled) continue;
-    config.testTimeout = Math.max(
-      config.testTimeout,
-      SHORTEST_TIMEOUT_IN_MILLISECONDS,
-    );
-    config.hookTimeout = Math.max(
-      config.hookTimeout,
-      SHORTEST_TIMEOUT_IN_MILLISECONDS,
-    );
-  }
+/** Stryker can't pass timeouts to vitest. */
+function listTestConfigs(vitestRunner: unknown): TestTimeouts[] {
+  return (vitestRunner as VitestInternals).ctx.projects.map(
+    ({ config }) => config,
+  );
 }
 
-class PatientVitestRunner extends VerifiedTestRunner {
+class TimedVitestRunner extends VerifiedTestRunner {
   readonly #vitestRunner: unknown;
 
   constructor(vitestRunner: ReturnType<(typeof vitestPlugins)[0]["factory"]>) {
@@ -103,16 +91,21 @@ class PatientVitestRunner extends VerifiedTestRunner {
 
   override async init(): Promise<void> {
     await super.init();
-    giveSlowTestsTime(this.#vitestRunner);
+    listTestConfigs(this.#vitestRunner).forEach(allowSlowTests);
+  }
+
+  override mutantRun(options: MutantRunOptions): Promise<MutantRunResult> {
+    listTestConfigs(this.#vitestRunner).forEach(limitBrowserTests);
+    return super.mutantRun(options);
   }
 }
 
-function createPatientVitestRunner(
+function createTimedVitestRunner(
   injector: Injector<PluginContext>,
-): PatientVitestRunner {
-  return new PatientVitestRunner(vitestPlugins[0].factory(injector));
+): TimedVitestRunner {
+  return new TimedVitestRunner(vitestPlugins[0].factory(injector));
 }
-createPatientVitestRunner.inject = tokens(commonTokens.injector);
+createTimedVitestRunner.inject = tokens(commonTokens.injector);
 
 export const strykerPlugins = [
   declareClassPlugin(
@@ -123,6 +116,6 @@ export const strykerPlugins = [
   declareFactoryPlugin(
     PluginKind.TestRunner,
     VERIFIED_VITEST_RUNNER,
-    createPatientVitestRunner,
+    createTimedVitestRunner,
   ),
 ];

@@ -20,7 +20,7 @@ describe("A repo's mutation testing settings", () => {
     assert.deepEqual(readSettings(JSON.stringify({ exceptions: [tiedGame] })), {
       exceptions: [tiedGame],
       coveredElsewhere: [],
-      testInPlace: false,
+      testsRunInBrowser: false,
       testedByCommand: undefined,
     });
   });
@@ -34,15 +34,15 @@ describe("A repo's mutation testing settings", () => {
     assert.deepEqual(readSettings(JSON.stringify({ testedByCommand })), {
       exceptions: [],
       coveredElsewhere: [],
-      testInPlace: false,
+      testsRunInBrowser: false,
       testedByCommand,
     });
   });
 
-  test("can say that the tests only work in the repo's own folder", () => {
-    const { testInPlace } = readSettings('{ "testInPlace": true }');
+  test("can say that the tests run in a browser", () => {
+    const { testsRunInBrowser } = readSettings('{ "testsRunInBrowser": true }');
 
-    assert.equal(testInPlace, true);
+    assert.equal(testsRunInBrowser, true);
   });
 
   test("can name text that another control covers, with the reason", () => {

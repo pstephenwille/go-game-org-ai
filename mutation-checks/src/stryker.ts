@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
-import { countJobs } from "./job-count.ts";
+import { countBrowserJobs, countJobs } from "./job-count.ts";
 import { restoreAfter } from "./restore-files.ts";
 import {
   CHANGED_LINES_IGNORER,
@@ -37,7 +37,7 @@ function matchExactly(file: string): string {
 function configureStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
-  inPlace: boolean,
+  testsRunInBrowser: boolean,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
     changedLines: Object.fromEntries(
@@ -55,12 +55,12 @@ function configureStryker(
     ignorers: [CHANGED_LINES_IGNORER],
     testRunner: VERIFIED_VITEST_RUNNER,
     vitest: { related: false },
-    concurrency: countJobs(),
+    concurrency: testsRunInBrowser ? countBrowserJobs() : countJobs(),
     maxTestRunnerReuse: MUTANTS_PER_TEST_PROCESS,
     timeoutMS: LONGEST_MUTANT_RUN_IN_MILLISECONDS,
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
-    inPlace,
+    inPlace: testsRunInBrowser,
     disableTypeChecks: false,
     reporters: ["json"],
     jsonReporter: { fileName: join(directory, "report.json") },
@@ -72,9 +72,13 @@ function configureStryker(
 function runStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
-  inPlace: boolean,
+  testsRunInBrowser: boolean,
 ) {
-  const configuration = configureStryker(changedLines, directory, inPlace);
+  const configuration = configureStryker(
+    changedLines,
+    directory,
+    testsRunInBrowser,
+  );
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
   const { error, status } = spawnSync(
@@ -106,22 +110,22 @@ function requireEveryFileSearched(
   }
 }
 
-function createWorkingDirectory(inPlace: boolean): string {
+function createWorkingDirectory(testsRunInBrowser: boolean): string {
   return mkdtempSync(
-    join(inPlace ? FOLDER_ON_THE_REPOS_DISK : tmpdir(), "stryker-"),
+    join(testsRunInBrowser ? FOLDER_ON_THE_REPOS_DISK : tmpdir(), "stryker-"),
   );
 }
 
 function testInDirectory(
   changedLines: ChangedLinesByRepoPath,
-  inPlace: boolean,
+  testsRunInBrowser: boolean,
 ): TestedMutants {
-  const directory = createWorkingDirectory(inPlace);
+  const directory = createWorkingDirectory(testsRunInBrowser);
   try {
     const { searchedFilesLog, jsonReporter } = runStryker(
       changedLines,
       directory,
-      inPlace,
+      testsRunInBrowser,
     );
     requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
     return readTestedMutants(
@@ -136,15 +140,15 @@ function testInDirectory(
 /** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
 export function testTypeScriptMutants(
   changedLines: ChangedLinesByRepoPath,
-  inPlace: boolean,
+  testsRunInBrowser: boolean,
 ): TestedMutants {
   if (!existsSync(STRYKER)) {
     throw new Error(
       `Stryker is not installed. Run npm ci in ${join(import.meta.dirname, "..")}.`,
     );
   }
-  const testMutants = () => testInDirectory(changedLines, inPlace);
-  return inPlace
+  const testMutants = () => testInDirectory(changedLines, testsRunInBrowser);
+  return testsRunInBrowser
     ? restoreAfter(Object.keys(changedLines), testMutants)
     : testMutants();
 }

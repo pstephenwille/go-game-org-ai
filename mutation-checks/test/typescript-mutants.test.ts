@@ -313,7 +313,7 @@ describe("Tests that only work in the repo's own folder", () => {
   const changes = {
     "src/shop.ts": untestedBefore + discount,
     "test/shop.test.ts": `import { existsSync } from "node:fs";\n${testInItsOwnFolder}`,
-    "mutation-testing.json": '{ "testInPlace": true }',
+    "mutation-testing.json": '{ "testsRunInBrowser": true }',
   };
 
   test("are run there when the settings say so, and the code is left as it was", () => {
