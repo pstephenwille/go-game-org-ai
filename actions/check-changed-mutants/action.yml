@@ -1,0 +1,19 @@
+name: Check changed mutants
+description: Fails when the tests don't notice a small deliberate break in the Rust lines a branch changed
+inputs:
+  base:
+    description: The branch to compare with. The checkout needs its history, so use fetch-depth 0
+    default: origin/${{ github.event.repository.default_branch }}
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-mutants
+      shell: bash
+      run: |
+        bash "$GITHUB_ACTION_PATH/../../scripts/install-cargo-mutants.sh" "$RUNNER_TEMP/cargo-mutants"
+        echo "$RUNNER_TEMP/cargo-mutants" >> "$GITHUB_PATH"
+    - name: Check the mutants of the changed lines
+      shell: bash
+      env:
+        BASE_BRANCH: ${{ inputs.base }}
+      run: node "$GITHUB_ACTION_PATH/../../mutation-checks/src/check-changed-mutants-cli.ts" "$BASE_BRANCH"
