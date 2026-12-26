@@ -1,16 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { git, matchPattern } from "./git.ts";
+
+export function listFiles(patterns: string[]): string[] {
+  return git("ls-files", "-z", "--", ...patterns.map(matchPattern))
+    .split("\0")
+    .filter((file) => existsSync(file));
+}
 
 export function readSourceFiles(...patterns: string[]): Record<string, string> {
-  const files = execFileSync(
-    "git",
-    ["ls-files", "--", ...patterns.map((pattern) => `:(glob)${pattern}`)],
-    { encoding: "utf8" },
-  );
   return Object.fromEntries(
-    files
-      .split("\n")
-      .filter((file) => existsSync(file))
-      .map((file) => [file, readFileSync(file, "utf8")]),
+    listFiles(patterns).map((file) => [file, readFileSync(file, "utf8")]),
   );
 }

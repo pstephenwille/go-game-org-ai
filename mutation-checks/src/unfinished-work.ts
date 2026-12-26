@@ -8,7 +8,7 @@ const TICKET_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+/;
 const UNFINISHED_MARK = new RegExp(`\\bUnfinished: <?(${TICKET_URL.source})`);
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
 const SKIPPED_TEST =
-  /#\[ignore\b|\b(?:test|it|describe|suite)\.(?:skip|todo)\b/;
+  /#\[ignore\b|\b(?:test|it|describe|suite)(?:\.\w+)*\.(?:skip|todo)\b|\b(?:skip|todo): true\b/;
 const RUST_ATTRIBUTE = /^\s*#\[/;
 
 interface SkippedTest {

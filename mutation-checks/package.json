@@ -14,5 +14,12 @@
     "@biomejs/biome": "^2.6.10",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@babel/parser": "8.0.10",
+    "@stryker-mutator/api": "10.2.0",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
+    "vitest": "5.1.2"
   }
 }

@@ -8,11 +8,17 @@ import {
 
 const ticket = "https://github.com/org/shop/issues/210";
 
+import { SampleRepo } from "./sample-repo.ts";
+
 describe("A skipped test", () => {
   const skippedTests = {
     "a TypeScript test": 'test.skip("undoes a Move", () => {});',
     "a group of TypeScript tests": 'describe.skip("Undo", () => {});',
     "a TypeScript test still to be written": 'it.todo("undoes a Move");',
+    "a TypeScript test with another modifier":
+      'test.concurrent.skip("undoes a Move", () => {});',
+    "a TypeScript test skipped by an option":
+      'test("undoes a Move", { skip: true }, () => {});',
     "a Rust test": "#[test]\n#[ignore]\nfn undoes_a_move() {}",
     "a Rust test ignored with a reason":
       '#[test]\n#[ignore = "undo is unfinished"]\nfn undoes_a_move() {}',
@@ -101,4 +107,18 @@ describe("The tickets to check", () => {
       { url: ticket, places: ["undo.test:2", "undo.rs:1"] },
     ]);
   });
+});
+
+describe("A skipped test without a ticket", () => {
+  for (const extension of ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs"]) {
+    test(`is found in a .${extension} file`, () => {
+      const file = `test/shop.test.${extension}`;
+      const { passes, output } = new SampleRepo({
+        [file]: 'test.skip("discounts a total over 100", () => {});\n',
+      }).checkUnfinishedWorkWithoutTickets();
+
+      assert.equal(passes, false, output);
+      assert.match(output, new RegExp(`${file}:1 skips a test`));
+    });
+  }
 });

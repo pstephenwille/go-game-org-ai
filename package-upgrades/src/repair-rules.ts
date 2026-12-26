@@ -7,7 +7,7 @@ const PROTECTED_PATHS = [
   "mutation-testing.json",
 ];
 const UNFINISHED_WORK =
-  /#\[ignore\b|\b(?:test|it|describe|suite)\.(?:skip|todo)\b|\bUnfinished: /;
+  /#\[ignore\b|\b(?:test|it|describe|suite)(?:\.\w+)*\.(?:skip|todo)\b|\b(?:skip|todo): true\b|\bUnfinished: /;
 const TEST_FOLDER = /(^|\/)(tests?|e2e|test-[^/]+|[^/]+-tests)\//;
 const TEST_FILE = /\.(test|spec)\.[^/]+$/;
 

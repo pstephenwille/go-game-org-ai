@@ -68,6 +68,8 @@ describe("A repair that may not be merged", () => {
     for (const addedLine of [
       "#[ignore]",
       'test.skip("captures a group", () => {});',
+      'test.concurrent.skip("captures a group", () => {});',
+      'test("captures a group", { skip: true }, () => {});',
       " * Unfinished: https://github.com/org/shop/issues/210",
     ]) {
       const [brokenRule] = findBrokenRules(upgrades, {

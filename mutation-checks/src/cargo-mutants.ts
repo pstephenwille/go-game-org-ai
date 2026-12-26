@@ -1,20 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type CargoMutant,
   describeMutant,
   readSurvivors,
 } from "./cargo-mutants-report.ts";
+import { countJobs } from "./job-count.ts";
+import { LARGEST_OUTPUT_IN_BYTES } from "./output-limit.ts";
 import type { Mutant, Survivor } from "./survivor.ts";
 
 const ALL_CAUGHT = 0;
 const SOME_SURVIVED = 2;
 const SOME_TIMED_OUT = 3;
 const FINISHED_RUNS = [ALL_CAUGHT, SOME_SURVIVED, SOME_TIMED_OUT];
-const MOST_JOBS = 4;
-const LARGEST_OUTPUT_IN_BYTES = 100 * 1024 * 1024;
 
 const readSource = (file: string) => readFileSync(file, "utf8");
 
@@ -39,15 +39,11 @@ export function findRustSurvivors(
   filesTestedByCommand: string[],
 ): Survivor[] {
   const reportDirectory = mkdtempSync(join(tmpdir(), "mutants-report-"));
-  const jobs = Math.min(
-    MOST_JOBS,
-    Math.max(1, Math.floor(availableParallelism() / 2)),
-  );
   const { status, stdout } = runTool("cargo", [
     ...selectMutants(diffFile),
     ...filesTestedByCommand.flatMap((file) => ["--exclude", file]),
     "--gitignore=false",
-    `--jobs=${jobs}`,
+    `--jobs=${countJobs()}`,
     `--output=${reportDirectory}`,
     "--",
     "--locked",

@@ -2,11 +2,12 @@
 export interface Survivor {
   file: string;
   lineNumber: number;
-  /** The unchanged source line where the mutant starts, without its indentation. */
+  /** What an exception's `line` must name, without indentation. */
   line: string;
   mutation: string;
   /** Whether its function is marked unfinished, with a ticket. */
   isUnfinished: boolean;
+  testsRanOutOfTime?: boolean;
 }
 
 export interface Mutant extends Survivor {
