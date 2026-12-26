@@ -22,12 +22,11 @@ import {
   inSourceFolder,
   PAGES_WITH_SCRIPTS,
   RUST_FILES,
-  SCRIPT_FILES,
+  SCRIPT_SOURCES,
 } from "./source-patterns.ts";
 import type { Survivor } from "./survivor.ts";
 
 const RUST_SOURCES = inSourceFolder(RUST_FILES);
-const SCRIPT_SOURCES = SCRIPT_FILES.map(inSourceFolder);
 const PAGE_SOURCES = PAGES_WITH_SCRIPTS.map(inSourceFolder);
 const ALL_SOURCES = [RUST_SOURCES, ...SCRIPT_SOURCES, ...PAGE_SOURCES];
 
@@ -58,11 +57,17 @@ function checkRust(
 }
 
 /** Loads Stryker only when TypeScript changed, so a Rust repo doesn't have to install it. */
-async function checkTypeScript(baseBranch: string): Promise<Survivor[]> {
+async function checkTypeScript(
+  baseBranch: string,
+  testInPlace: boolean,
+): Promise<Survivor[]> {
   const changedLines = findChangedLines(baseBranch, SCRIPT_SOURCES);
   if (Object.keys(changedLines).length === 0) return [];
   const { testTypeScriptMutants } = await import("./stryker.ts");
-  const { mutantCount, survivors } = testTypeScriptMutants(changedLines);
+  const { mutantCount, survivors } = testTypeScriptMutants(
+    changedLines,
+    testInPlace,
+  );
   console.log(
     `Stryker made ${mutantCount} mutants of the TypeScript lines this branch changed.`,
   );
@@ -70,9 +75,10 @@ async function checkTypeScript(baseBranch: string): Promise<Survivor[]> {
 }
 
 const baseBranch = process.argv[2] ?? "origin/main";
-const { exceptions, coveredElsewhere, testedByCommand } = readSettings(
-  existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
-);
+const { exceptions, coveredElsewhere, testInPlace, testedByCommand } =
+  readSettings(
+    existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
+  );
 
 const skipMarkers = findSkipMarkers(readSourceFiles(...ALL_SOURCES));
 if (skipMarkers.length > 0) {
@@ -100,7 +106,7 @@ if (changedPages.length > 0) {
 
 const allSurvivors = [
   ...checkRust(baseBranch, testedByCommand),
-  ...(await checkTypeScript(baseBranch)),
+  ...(await checkTypeScript(baseBranch, testInPlace)),
 ];
 const survivorsCoveredElsewhere = allSurvivors.filter((survivor) =>
   isCoveredElsewhere(survivor, coveredElsewhere),

@@ -11,7 +11,6 @@ import {
 
 const NO_MUTANT = "none";
 const NO_COVERAGE = { static: {}, perTest: {} };
-const RAN_OUT_OF_TIME = /timed ?out|timeout|not succeed in time/i;
 
 function describeFailure(result: MutantRunResult): string {
   switch (result.status) {
@@ -26,17 +25,10 @@ function describeFailure(result: MutantRunResult): string {
   }
 }
 
-function isFailedAssertion(result: MutantRunResult): boolean {
-  return (
-    result.status === MutantRunStatus.Killed &&
-    !RAN_OUT_OF_TIME.test(result.failureMessage)
-  );
-}
-
 /**
  * A stopped or slow database fails tests just as a mutant does.
- * So a mutant counts as caught only if the same tests pass again without it.
- * If they crashed or ran out of time, they must also fail a second time with it.
+ * So a mutant counts as caught only if the same tests pass again without it,
+ * and then fail a second time with it.
  * When they fail without it too, it throws, and Stryker tries the mutant again
  * in a new process with a new database before it gives up.
  */
@@ -67,7 +59,7 @@ export class VerifiedTestRunner implements TestRunner {
     const result = await this.#testRunner.mutantRun(options);
     if (result.status === MutantRunStatus.Survived) return result;
     await this.#requirePassWithoutMutant(options, result);
-    return isFailedAssertion(result) ? result : this.#tryAgain(options);
+    return this.#failAgain(options);
   }
 
   async #requirePassWithoutMutant(
@@ -90,7 +82,7 @@ export class VerifiedTestRunner implements TestRunner {
     }
   }
 
-  async #tryAgain(options: MutantRunOptions): Promise<MutantRunResult> {
+  async #failAgain(options: MutantRunOptions): Promise<MutantRunResult> {
     const result = await this.#testRunner.mutantRun(options);
     if (
       result.status === MutantRunStatus.Survived ||

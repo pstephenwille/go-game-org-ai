@@ -34,6 +34,7 @@ function matchExactly(file: string): string {
 function configureStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
+  inPlace: boolean,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
     changedLines: Object.fromEntries(
@@ -56,6 +57,8 @@ function configureStryker(
     timeoutMS: LONGEST_MUTANT_RUN_IN_MILLISECONDS,
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
+    inPlace,
+    disableTypeChecks: false,
     reporters: ["json"],
     jsonReporter: { fileName: join(directory, "report.json") },
     allowConsoleColors: false,
@@ -63,8 +66,12 @@ function configureStryker(
   };
 }
 
-function runStryker(changedLines: ChangedLinesByRepoPath, directory: string) {
-  const configuration = configureStryker(changedLines, directory);
+function runStryker(
+  changedLines: ChangedLinesByRepoPath,
+  directory: string,
+  inPlace: boolean,
+) {
+  const configuration = configureStryker(changedLines, directory, inPlace);
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
   const { error, status } = spawnSync(
@@ -99,6 +106,7 @@ function requireEveryFileSearched(
 /** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
 export function testTypeScriptMutants(
   changedLines: ChangedLinesByRepoPath,
+  inPlace: boolean,
 ): TestedMutants {
   if (!existsSync(STRYKER)) {
     throw new Error(
@@ -110,6 +118,7 @@ export function testTypeScriptMutants(
     const { searchedFilesLog, jsonReporter } = runStryker(
       changedLines,
       directory,
+      inPlace,
     );
     requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
     return readTestedMutants(

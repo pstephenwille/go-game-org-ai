@@ -27,7 +27,12 @@ function enterRepo(checkWorkflow: string, sourceFile: string): void {
 }
 
 describe("Before a repair, Stryker", () => {
-  for (const sourceFile of ["src/shop.ts", "src/shop.tsx", "src/shop.js"]) {
+  for (const sourceFile of [
+    "src/shop.ts",
+    "src/shop.tsx",
+    "src/shop.js",
+    "public/worker.js",
+  ]) {
     test(`is installed when the repo's checks use the mutation check and it has ${sourceFile}`, () => {
       enterRepo(workflowWithMutationCheck, sourceFile);
 

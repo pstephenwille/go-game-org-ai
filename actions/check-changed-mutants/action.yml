@@ -14,7 +14,7 @@ runs:
         bash "$GITHUB_ACTION_PATH/../../scripts/install-cargo-mutants.sh" "$RUNNER_TEMP/cargo-mutants"
         echo "$RUNNER_TEMP/cargo-mutants" >> "$GITHUB_PATH"
     - name: Install Stryker
-      if: hashFiles('src/**/*.[jt]s', 'src/**/*.[jt]sx', 'src/**/*.[cm][jt]s') != ''
+      if: hashFiles('src/**/*.[jt]s', 'src/**/*.[jt]sx', 'src/**/*.[cm][jt]s', 'public/**/*.[jt]s', 'public/**/*.[jt]sx', 'public/**/*.[cm][jt]s') != ''
       shell: bash
       run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../../mutation-checks"
     - name: Check the mutants of the changed lines
