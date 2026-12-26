@@ -21,3 +21,8 @@ export const PAGES_WITH_SCRIPTS = [
 export function inSourceFolder(pattern: string): string {
   return `src/${pattern}`;
 }
+
+/** A site serves the scripts in public/ as they are, so they are source too. */
+export const SCRIPT_SOURCES = ["src", "public"].flatMap((folder) =>
+  SCRIPT_FILES.map((pattern) => `${folder}/${pattern}`),
+);

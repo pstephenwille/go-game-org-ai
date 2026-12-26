@@ -1,5 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -39,6 +45,16 @@ export class SampleRepo {
     }
   }
 
+  read(file: string): string {
+    return readFileSync(join(this.directory, file), "utf8");
+  }
+
+  listUnstagedChanges(): string[] {
+    return this.#git("ls-files", "--modified", "--others", "--exclude-standard")
+      .split("\n")
+      .filter((file) => file !== "");
+  }
+
   move(from: string, to: string): void {
     this.#git("mv", from, to);
   }
@@ -75,8 +91,8 @@ export class SampleRepo {
     return { passes: status === 0, output: stdout + stderr };
   }
 
-  #git(...gitArguments: string[]): void {
-    execFileSync(
+  #git(...gitArguments: string[]): string {
+    return execFileSync(
       "git",
       [
         "-c",
@@ -85,7 +101,7 @@ export class SampleRepo {
         "user.email=test@example.com",
         ...gitArguments,
       ],
-      { cwd: this.directory },
+      { cwd: this.directory, encoding: "utf8" },
     );
   }
 }

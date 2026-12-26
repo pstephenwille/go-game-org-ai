@@ -269,6 +269,70 @@ describe("A source file with another extension that Stryker can break", () => {
   }
 });
 
+describe("A script in public/, which the site serves as it is", () => {
+  const worker = `self.addEventListener("push", (event) => {
+  event.show(event.unread > 9 ? "9+" : event.unread);
+});
+`;
+  const workerTest = `import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+test("a long list of messages is cut short", () => {
+  const shown = [];
+  const self = { addEventListener: (_type, handler) => {
+    handler({ unread: 10, show: (text) => shown.push(text) });
+  } };
+  new Function("self", readFileSync("public/worker.js", "utf8"))(self);
+  expect(shown).toEqual(["9+"]);
+});
+`;
+
+  test("is checked, although its tests load it without importing it", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      "public/worker.js": worker,
+      "test/worker.test.ts": workerTest,
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(
+      output,
+      /public\/worker\.js:2: replace event\.unread > 9 with true/,
+    );
+    assert.doesNotMatch(output, /replace event\.unread > 9 with false/);
+  });
+});
+
+describe("Tests that only work in the repo's own folder", () => {
+  const testInItsOwnFolder = thoroughTest.replace(
+    "() => {",
+    '() => {\n  expect(existsSync(".git")).toBe(true);',
+  );
+  const changes = {
+    "src/shop.ts": untestedBefore + discount,
+    "test/shop.test.ts": `import { existsSync } from "node:fs";\n${testInItsOwnFolder}`,
+    "mutation-testing.json": '{ "testInPlace": true }',
+  };
+
+  test("are run there when the settings say so, and the code is left as it was", () => {
+    const repo = repoWhoseBranchChanges(changes);
+    const { passes, output } = repo.checkChangedMutants();
+
+    assert.equal(passes, true, output);
+    assert.match(output, /The tests catch every mutant/);
+    assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
+    assert.deepEqual(repo.listUnstagedChanges(), []);
+  });
+
+  test("stop the check when the settings don't say so", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "mutation-testing.json": "{}",
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+  });
+});
+
 describe("Unfinished TypeScript with a ticket", () => {
   const refund = "export const isRefunded = (total: number) => total > 100;\n";
 

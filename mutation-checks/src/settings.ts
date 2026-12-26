@@ -31,6 +31,11 @@ export interface CoveredElsewhere {
 export interface Settings {
   exceptions: Exception[];
   coveredElsewhere: CoveredElsewhere[];
+  /**
+   * Stryker normally tests a copy of the repo. Some tests only work in the
+   * repo's own folder, such as those of a site whose server refuses files outside it.
+   */
+  testInPlace: boolean;
   /** Files whose tests the mutation tool can't run itself. */
   testedByCommand?: TestedByCommand;
 }
@@ -60,9 +65,10 @@ export function readSettings(json: string): Settings {
   const {
     exceptions = [],
     coveredElsewhere = [],
+    testInPlace = false,
     testedByCommand,
   }: Partial<Settings> = JSON.parse(json);
   requireFields("exception", exceptions, EXCEPTION_FIELDS);
   requireFields("coveredElsewhere", coveredElsewhere, COVERED_ELSEWHERE_FIELDS);
-  return { exceptions, coveredElsewhere, testedByCommand };
+  return { exceptions, coveredElsewhere, testInPlace, testedByCommand };
 }
