@@ -27,7 +27,8 @@ const STRYKER = join(
 );
 const PLUGINS = join(import.meta.dirname, "stryker-plugins.ts");
 const LONGEST_MUTANT_RUN_IN_MILLISECONDS = 300_000;
-const LONGEST_SAMPLED_RUN_IN_MILLISECONDS = 60_000;
+/** One try is up to three runs, and a constant that every test loads takes nearly the whole suite each time. */
+const LONGEST_SAMPLED_RUN_IN_MILLISECONDS = 180_000;
 /** Browser tests are too slow to try every mutant (ADR 0004). */
 const BROWSER_SAMPLE = { mutants: 40, milliseconds: 5 * 60_000 };
 const NO_LIMIT = 0;

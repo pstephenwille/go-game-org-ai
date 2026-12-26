@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import type { StrykerOptions } from "@stryker-mutator/api/core";
+import type { MutantTestPlan, StrykerOptions } from "@stryker-mutator/api/core";
 import type { Ignorer } from "@stryker-mutator/api/ignore";
 import {
   commonTokens,
@@ -21,7 +21,7 @@ import {
 } from "@stryker-mutator/api/test-runner";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
 import { containsAnyLine } from "./line-range.ts";
-import { chooseSample, mayTry } from "./mutant-sample.ts";
+import { chooseSample, putSampleFirst } from "./mutant-sample.ts";
 import { SampleFiles } from "./sample-files.ts";
 import { allowSlowTests, type TestTimeouts } from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
@@ -119,8 +119,10 @@ class SampleReporter implements Reporter {
     const mutants = mutantPlans
       .map(({ mutant }) => mutant)
       .filter(({ status }) => status !== IGNORED);
+    const mutantIds = chooseSample(mutants, limits.mutants);
+    putSampleFirst(mutantPlans as MutantTestPlan[], mutantIds);
     new SampleFiles(directory).writeSample({
-      mutantIds: chooseSample(mutants, limits.mutants),
+      mutantIds,
       endsAt: Date.now() + limits.milliseconds,
     });
   }
@@ -148,13 +150,10 @@ class RepoTestRunner extends VerifiedTestRunner {
   override async mutantRun(
     options: MutantRunOptions,
   ): Promise<MutantRunResult> {
-    const { id } = options.activeMutant;
-    const sample = this.#sampleFiles?.readSample();
-    if (!sample || mayTry(id, sample, Date.now())) {
-      return super.mutantRun(options);
+    if (this.#sampleFiles?.startTrying(options.activeMutant.id) === false) {
+      return NOT_TRIED;
     }
-    this.#sampleFiles?.recordSkipped(id);
-    return NOT_TRIED;
+    return super.mutantRun(options);
   }
 }
 

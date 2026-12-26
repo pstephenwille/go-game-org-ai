@@ -21,8 +21,8 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 
 The website's tests run in a browser and are the slowest. Trying every mutant of a change of about 370 lines hadn't finished after 16 minutes. So where `testsRunInBrowser` is set in `mutation-testing.json`, the check tries a sample:
 
-- It tries at most 40 mutants, spread evenly over the changed files and over the lines in each. The choice uses no chance, so the same code always gives the same sample.
-- It starts no more mutants after 5 minutes. If none has survived by then, it passes.
+- It chooses at most 40 mutants, spread evenly over the changed files and over the lines in each, and takes turns between the files. The choice uses no chance, so the same code always gives the same sample.
+- It starts no more mutants after 5 minutes. If none has survived by then, it passes. How many it gets to depends on the machine, so a second run can try a few more or fewer of the same sample.
 - It says how many mutants it tried, out of how many, and lists every survivor it found.
 
 This gives up certainty: **the check can miss a gap in the tests**. The larger the change, the smaller the part it tries. The other repos still try every mutant.

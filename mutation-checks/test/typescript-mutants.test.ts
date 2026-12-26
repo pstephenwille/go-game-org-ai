@@ -149,7 +149,7 @@ test("a member gets a gift", () => {
     }).checkChangedMutants();
 
     assert.equal(passes, true, output);
-    assert.match(output, /0 mutants/);
+    assert.match(output, /all 0 mutants/);
   });
 
   test("passes when it changes no source", () => {
@@ -187,7 +187,7 @@ describe("A branch that renames a TypeScript file", () => {
       repoWhoseBranchRenamesShop("src/store.ts").checkChangedMutants();
 
     assert.equal(passes, true, output);
-    assert.match(output, /0 mutants/);
+    assert.match(output, /all 0 mutants/);
   });
 
   test("is checked on the lines it edits, also when the file becomes a React file", () => {

@@ -8,7 +8,11 @@ import {
 import { findChangedLines } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
 import { isCoveredElsewhere } from "./covered-elsewhere.ts";
-import { describeAllowed, describeUnexplained } from "./describe-result.ts";
+import {
+  describeAllowed,
+  describeTried,
+  describeUnexplained,
+} from "./describe-result.ts";
 import { findUnexplained } from "./exceptions.ts";
 import { matchPattern } from "./git.ts";
 import {
@@ -69,16 +73,9 @@ async function checkTypeScript(
     );
   }
   const { testTypeScriptMutants } = await import("./stryker.ts");
-  const { mutantCount, triedCount, survivors } = testTypeScriptMutants(
-    changedLines,
-    testsRunInBrowser,
-  );
-  console.log(
-    triedCount === mutantCount
-      ? `Stryker made ${mutantCount} mutants of the TypeScript lines this branch changed.`
-      : `Stryker tried ${triedCount} of the ${mutantCount} mutants of the TypeScript lines this branch changed.`,
-  );
-  return survivors;
+  const testedMutants = testTypeScriptMutants(changedLines, testsRunInBrowser);
+  console.log(describeTried(testedMutants));
+  return testedMutants.survivors;
 }
 
 const baseBranch = process.argv[2] ?? "origin/main";

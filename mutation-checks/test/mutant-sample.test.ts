@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { chooseSample, mayTry } from "../src/mutant-sample.ts";
+import { chooseSample, mayTry, putSampleFirst } from "../src/mutant-sample.ts";
 
 function mutantsOf(fileName: string, count: number) {
   return Array.from({ length: count }, (_item, index) => ({
@@ -56,10 +56,38 @@ describe("The sample of a pull request's mutants", () => {
     ]);
   });
 
+  test("takes turns between the files, so that each gets a try before the time is up", () => {
+    const sample = chooseSample(
+      [...mutantsOf("shop.ts", 2), ...mutantsOf("cart.ts", 3)],
+      5,
+    );
+
+    assert.deepEqual(sample, [
+      "shop.ts-1",
+      "cart.ts-1",
+      "shop.ts-2",
+      "cart.ts-2",
+      "cart.ts-3",
+    ]);
+  });
+
   test("is the same every time for the same code", () => {
     const mutants = [...mutantsOf("shop.ts", 50), ...mutantsOf("cart.ts", 50)];
 
     assert.deepEqual(chooseSample(mutants, 9), chooseSample(mutants, 9));
+  });
+});
+
+describe("The order in which Stryker tries mutants", () => {
+  test("starts with the sample, in the sample's order", () => {
+    const plans = ["1", "2", "3", "4"].map((id) => ({ mutant: { id } }));
+
+    putSampleFirst(plans, ["4", "2"]);
+
+    assert.deepEqual(
+      plans.map(({ mutant }) => mutant.id),
+      ["4", "2", "1", "3"],
+    );
   });
 });
 

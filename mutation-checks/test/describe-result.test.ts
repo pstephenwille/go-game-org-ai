@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   describeAllowed,
+  describeTried,
   describeUnexplained,
 } from "../src/describe-result.ts";
 
@@ -31,6 +32,29 @@ describe("What the check says when it passes", () => {
         [{ ...survivor, isUnfinished: false }],
       ),
       "The tests miss 4 mutants of the lines this branch changed, which are allowed: 2 in unfinished code with a ticket, 1 by an exception, and 1 in text covered elsewhere.",
+    );
+  });
+});
+
+describe("How many mutants the check tried", () => {
+  test("is all of them in most repos", () => {
+    assert.equal(
+      describeTried({ mutantCount: 9, triedCount: 9 }),
+      "Stryker tried all 9 mutants of the TypeScript lines this branch changed.",
+    );
+  });
+
+  test("is part of them after a large change to a site, so that a pass isn't mistaken for a full check", () => {
+    assert.equal(
+      describeTried({ mutantCount: 253, triedCount: 40 }),
+      "Stryker tried 40 of the 253 mutants of the TypeScript lines this branch changed. The tests may miss some of the others.",
+    );
+  });
+
+  test("can't be none when there are mutants, because then the check would prove nothing", () => {
+    assert.throws(
+      () => describeTried({ mutantCount: 253, triedCount: 0 }),
+      /no time to try any of the 253 mutants/,
     );
   });
 });
