@@ -1,26 +1,71 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import {
   findRustSurvivors,
   listMutantsIn,
   writeDiff,
 } from "./cargo-mutants.ts";
+import { findChangedLines } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
-import { describeAllowed } from "./describe-result.ts";
+import { describeAllowed, describeUnexplained } from "./describe-result.ts";
 import { findUnexplained } from "./exceptions.ts";
-import { readSettings, SETTINGS_FILE } from "./settings.ts";
+import { git } from "./git.ts";
+import {
+  readSettings,
+  SETTINGS_FILE,
+  type TestedByCommand,
+} from "./settings.ts";
 import { findSkipMarkers } from "./skip-markers.ts";
 import { readSourceFiles } from "./source-files.ts";
+import type { Survivor } from "./survivor.ts";
 
 const RUST_SOURCES = "src/**/*.rs";
-
-function git(...gitArguments: string[]): string {
-  return execFileSync("git", gitArguments, { encoding: "utf8" });
-}
+const TYPESCRIPT_SOURCES = "src/**/*.ts";
+const REACT_SOURCES = "src/**/*.tsx";
+const ALL_SOURCES = [RUST_SOURCES, TYPESCRIPT_SOURCES, REACT_SOURCES];
 
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+function checkRust(
+  baseBranch: string,
+  testedByCommand?: TestedByCommand,
+): Survivor[] {
+  const diff = git(
+    "diff",
+    "--no-ext-diff",
+    "--merge-base",
+    baseBranch,
+    "--",
+    `:(glob)${RUST_SOURCES}`,
+  );
+  if (diff === "") return [];
+  const diffFile = writeDiff(diff);
+  const filesTestedByCommand = testedByCommand?.files ?? [];
+  return [
+    ...findRustSurvivors(diffFile, filesTestedByCommand),
+    ...findCommandSurvivors(
+      process.cwd(),
+      listMutantsIn(diffFile, filesTestedByCommand),
+      testedByCommand?.command ?? "",
+    ),
+  ];
+}
+
+/** Loads Stryker only when TypeScript changed, so a Rust repo doesn't have to install it. */
+async function checkTypeScript(baseBranch: string): Promise<Survivor[]> {
+  const changedLines = {
+    ...findChangedLines(baseBranch, TYPESCRIPT_SOURCES),
+    ...findChangedLines(baseBranch, REACT_SOURCES),
+  };
+  if (Object.keys(changedLines).length === 0) return [];
+  const { testTypeScriptMutants } = await import("./stryker.ts");
+  const { mutantCount, survivors } = testTypeScriptMutants(changedLines);
+  console.log(
+    `Stryker made ${mutantCount} mutants of the TypeScript lines this branch changed.`,
+  );
+  return survivors;
 }
 
 const baseBranch = process.argv[2] ?? "origin/main";
@@ -28,45 +73,30 @@ const { exceptions, testedByCommand } = readSettings(
   existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
 );
 
-const sources = readSourceFiles(RUST_SOURCES);
-const skipMarkers = findSkipMarkers(sources);
+const skipMarkers = findSkipMarkers(readSourceFiles(...ALL_SOURCES));
 if (skipMarkers.length > 0) {
   fail(
-    `Remove mutants::skip from ${skipMarkers.join(", ")}. If a mutant makes no difference, add an exception with a reason to ${SETTINGS_FILE}.`,
+    `Remove the marker that hides code from mutation testing from ${skipMarkers.join(", ")}. If a mutant makes no difference, add an exception with a reason to ${SETTINGS_FILE}.`,
   );
 }
 
-const diff = git(
+const changedFiles = git(
   "diff",
-  "--no-ext-diff",
+  "--name-only",
   "--merge-base",
   baseBranch,
   "--",
-  `:(glob)${RUST_SOURCES}`,
+  ...ALL_SOURCES.map((pattern) => `:(glob)${pattern}`),
 );
-if (diff === "") {
-  console.log(`No Rust source changed since ${baseBranch}.`);
+if (changedFiles === "") {
+  console.log(`No source changed since ${baseBranch}.`);
   process.exit(0);
 }
 
-const diffFile = writeDiff(diff);
-const filesTestedByCommand = testedByCommand?.files ?? [];
 const survivors = [
-  ...findRustSurvivors(diffFile, filesTestedByCommand),
-  ...findCommandSurvivors(
-    process.cwd(),
-    listMutantsIn(diffFile, filesTestedByCommand),
-    testedByCommand?.command ?? "",
-  ),
+  ...checkRust(baseBranch, testedByCommand),
+  ...(await checkTypeScript(baseBranch)),
 ];
 const unexplained = findUnexplained(survivors, exceptions);
-if (unexplained.length > 0) {
-  const list = unexplained.map(
-    ({ file, lineNumber, line, mutation }) =>
-      `- ${file}:${lineNumber}: ${mutation}\n    ${line}`,
-  );
-  fail(
-    `No test fails when these changes are made to the lines this branch changed:\n${list.join("\n")}\n\nAdd a test that fails for each one. Take what it expects from the spec or glossary, not from what the code does now. If a change makes no difference to what the code does, add an exception to ${SETTINGS_FILE}, with its file, line, mutation and reason. If the code is unfinished, put a block comment above its function with "Unfinished: " and the full URL of its open issue.`,
-  );
-}
+if (unexplained.length > 0) fail(describeUnexplained(unexplained));
 console.log(describeAllowed(survivors));

@@ -16,6 +16,7 @@ const TIME_LIMIT_IN_MINUTES = 20;
 const COMMAND_TIME_LIMIT_IN_MINUTES = 10;
 const MILLISECONDS_PER_MINUTE = 60_000;
 const ORG_PLUGIN = join(import.meta.dirname, "../../plugins/core");
+const MUTATION_CHECKS = join(import.meta.dirname, "../../mutation-checks");
 const ALLOWED_TOOLS = [
   "Bash",
   "Read",
@@ -61,6 +62,14 @@ function installSandbox() {
   });
 }
 
+/** The agent works in a sandbox, so what its checks need outside the repo is installed first. */
+function installMutationChecks() {
+  execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], {
+    cwd: MUTATION_CHECKS,
+    stdio: "inherit",
+  });
+}
+
 /** Claude Code exits with an error when it hits a limit, but still prints its report. */
 function readFailedRun(error: unknown): AgentReport {
   const { code, stdout } = error as { code?: string; stdout?: string };
@@ -82,6 +91,7 @@ export class ClaudeRepairAgent implements RepairAgent {
 
   repair(request: RepairRequest): AgentReport {
     installSandbox();
+    installMutationChecks();
     execFileSync("npm", ["install", "--global", CLAUDE_CODE], {
       stdio: "inherit",
     });

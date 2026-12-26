@@ -7,6 +7,8 @@ export interface Survivor {
   mutation: string;
   /** Whether its function is marked unfinished, with a ticket. */
   isUnfinished: boolean;
+  /** Whether its tests ran out of time, which doesn't show that they catch it. */
+  timedOut?: boolean;
 }
 
 export interface Mutant extends Survivor {

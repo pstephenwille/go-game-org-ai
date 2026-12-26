@@ -1,17 +1,26 @@
 # Surviving mutants block a merge
 
-Agents write every change and merge it once CI passes, and the repair agent's fixes are merged with nobody reviewing them (ADR 0003), so a repo is only as safe as its tests. Mutation testing checks the tests: it makes small deliberate breaks in the code, called mutants, and a mutant that no test catches survives. A pull request now fails if a mutant survives on a line it changed. `actions/check-changed-mutants` runs the check, first in `go-game-engine`.
+Agents write every change and merge it once CI passes, and the repair agent's fixes are merged with nobody reviewing them (ADR 0003), so a repo is only as safe as its tests. Mutation testing checks the tests: it makes small deliberate breaks in the code, called mutants, and a mutant that no test catches survives. A pull request now fails if a mutant survives on a line it changed. `actions/check-changed-mutants` runs the check, first in `go-game-engine` and then in `go-game-players`. It uses `cargo-mutants` for Rust and Stryker for TypeScript in `src/`.
 
 A survivor needs a test, whose expected result comes from the spec or glossary and never from what the code happens to do. A mutant that makes no difference to what the code does is an exception, listed in the repo's `mutation-testing.json` with its reason. The exception names the line's text, so it lapses when someone edits that line. Skip markers in the code are refused, since they give no reason.
 
 The repair agent can't change `mutation-testing.json`. When it finds a mutant that makes no difference, it stops and asks the owner.
+
+## Stryker
+
+- The action installs Stryker and configures it, so a repo only has to use the action. A repo's own Stryker configuration is not read, because it could hide mutants without a reason.
+- Stryker breaks everything that contains a changed line, such as a condition over several lines of which one changed.
+- A slow or stopped database fails tests just as a mutant does. So a mutant counts as caught only if the tests that failed pass again without it. If the tests crashed or ran out of time, that must happen twice.
+- Tests get at least 30 seconds before they time out, and a new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
+- The check fails when Stryker can't tell whether a mutant is caught, or didn't look at a changed file.
+- Stryker has no type checking here, because its type checker needs a compiler API that TypeScript 7 no longer has. A mutant that only the compiler would refuse needs a test or an exception.
 
 ## Unfinished work
 
 Unfinished work may merge if a ticket keeps track of it, so that it can't be forgotten:
 
 - A skipped test has a block comment directly above it with the full URL of its ticket.
-- An unfinished function has a block comment that says `Unfinished:` and gives the full URL. Mutants of that function may survive.
+- An unfinished function has a block comment that says `Unfinished:` and gives the full URL. Mutants of that function may survive. In TypeScript the comment goes directly above the function, or above the variable, property or export that holds it.
 
 A ticket is an issue on GitHub that is still open. A pull request fails once it is closed, until the skip or the mark is gone; releases and upgrades don't, since they have nothing to do with it. `actions/check-unfinished-work` checks this. The repair agent may leave nothing unfinished.
 

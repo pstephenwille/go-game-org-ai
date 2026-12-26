@@ -13,6 +13,10 @@ describe("A skipped test", () => {
     "a TypeScript test": 'test.skip("undoes a Move", () => {});',
     "a group of TypeScript tests": 'describe.skip("Undo", () => {});',
     "a TypeScript test still to be written": 'it.todo("undoes a Move");',
+    "a TypeScript test with another modifier":
+      'test.concurrent.skip("undoes a Move", () => {});',
+    "a TypeScript test skipped by an option":
+      'test("undoes a Move", { skip: true }, () => {});',
     "a Rust test": "#[test]\n#[ignore]\nfn undoes_a_move() {}",
     "a Rust test ignored with a reason":
       '#[test]\n#[ignore = "undo is unfinished"]\nfn undoes_a_move() {}',

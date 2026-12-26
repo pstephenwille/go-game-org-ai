@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { describeAllowed } from "../src/describe-result.ts";
+import {
+  describeAllowed,
+  describeUnexplained,
+} from "../src/describe-result.ts";
 
 describe("What the check says when it passes", () => {
   test("is that the tests catch every mutant, when none survived", () => {
@@ -26,5 +29,31 @@ describe("What the check says when it passes", () => {
       ]),
       "The tests miss 3 mutants of the lines this branch changed, which are allowed: 2 in unfinished code with a ticket, and 1 by an exception.",
     );
+  });
+});
+
+describe("What the check says when it blocks a merge", () => {
+  const missed = {
+    file: "src/shop.ts",
+    lineNumber: 2,
+    line: "return total > 100;",
+    mutation: "replace total > 100 with true",
+    isUnfinished: false,
+  };
+
+  test("asks for a test of each mutant that no test noticed", () => {
+    const message = describeUnexplained([missed]);
+
+    assert.match(message, /src\/shop\.ts:2: replace total > 100 with true/);
+    assert.match(message, /Add a test/);
+    assert.doesNotMatch(message, /ran out of time/);
+  });
+
+  test("asks to run the check again when the tests ran out of time", () => {
+    const message = describeUnexplained([{ ...missed, timedOut: true }]);
+
+    assert.match(message, /ran out of time[\s\S]*src\/shop\.ts:2/);
+    assert.match(message, /Run the check again/);
+    assert.doesNotMatch(message, /Add a test/);
   });
 });
