@@ -118,6 +118,7 @@ export class FakeRepo implements Repo {
       files: [{ path: "src/game.ts", status: "modified" }],
       packageFileBefore: packageFile,
       packageFileAfter: packageFile,
+      addedLines: [],
       ...this.#setup.repair?.changes,
     };
   }

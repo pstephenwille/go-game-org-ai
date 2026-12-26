@@ -8,6 +8,7 @@ const tiedGame: Survivor = {
   lineNumber: 58,
   line: "let winner = if black.total > white.total {",
   mutation: "replace > with >= in score",
+  isUnfinished: false,
 };
 const exception = {
   file: tiedGame.file,
@@ -19,6 +20,12 @@ const exception = {
 describe("A mutant that survives the tests", () => {
   test("blocks the merge when no exception explains it", () => {
     assert.deepEqual(findUnexplained([tiedGame], []), [tiedGame]);
+  });
+
+  test("is allowed in unfinished code, whose ticket keeps track of its tests", () => {
+    const unfinished = { ...tiedGame, isUnfinished: true };
+
+    assert.deepEqual(findUnexplained([unfinished], []), []);
   });
 
   test("is allowed when an exception explains it", () => {

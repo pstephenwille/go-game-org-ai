@@ -1,0 +1,14 @@
+name: Check unfinished work
+description: Fails when a skipped test has no ticket, or when the ticket of a skipped test or unfinished code is closed
+inputs:
+  token:
+    description: A token that can read issues
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: Check skipped tests, unfinished code and their tickets
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: node "$GITHUB_ACTION_PATH/../../mutation-checks/src/check-unfinished-work-cli.ts"

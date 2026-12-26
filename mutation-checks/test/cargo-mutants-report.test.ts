@@ -10,6 +10,7 @@ function outcome(summary: string, line: number) {
         name: `src/score.rs:${line}:9: replace > with >= in score`,
         file: "src/score.rs",
         span: { start: { line, column: 9 } },
+        function: { span: { start: { line: 1 }, end: { line: 4 } } },
       },
     },
   };
@@ -37,8 +38,23 @@ describe("The report of cargo-mutants", () => {
           lineNumber: 2,
           line: "if black > white {",
           mutation: "replace > with >= in score",
+          isUnfinished: false,
         },
       ],
     );
+  });
+
+  test("says when a mutant is in a function marked unfinished", () => {
+    const unfinished = source.replace(
+      "fn score() {",
+      "/** Unfinished: https://github.com/org/shop/issues/210 */ fn score() {",
+    );
+
+    const [survivor] = readSurvivors(
+      JSON.stringify({ outcomes: [outcome("MissedMutant", 2)] }),
+      () => unfinished,
+    );
+
+    assert.equal(survivor.isUnfinished, true);
   });
 });

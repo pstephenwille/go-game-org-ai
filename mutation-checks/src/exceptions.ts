@@ -16,6 +16,7 @@ export function findUnexplained(
 ): Survivor[] {
   return survivors.filter(
     (survivor) =>
+      !survivor.isUnfinished &&
       !exceptions.some((exception) => explains(exception, survivor)),
   );
 }

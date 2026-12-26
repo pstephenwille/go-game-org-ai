@@ -22,6 +22,7 @@ export interface ChangedFile {
 
 export interface RepairChanges {
   files: ChangedFile[];
+  addedLines: string[];
   packageFileBefore: string;
   packageFileAfter: string;
 }
