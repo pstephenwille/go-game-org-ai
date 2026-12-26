@@ -1,6 +1,11 @@
 import type { ChangedFile, RepairChanges, Upgrade } from "./repo.ts";
 
-const PROTECTED_PATHS = [".github/", ".claude/", "CLAUDE.md"];
+const PROTECTED_PATHS = [
+  ".github/",
+  ".claude/",
+  "CLAUDE.md",
+  "mutation-testing.json",
+];
 const TEST_FOLDER = /(^|\/)(tests?|e2e|test-[^/]+|[^/]+-tests)\//;
 const TEST_FILE = /\.(test|spec)\.[^/]+$/;
 

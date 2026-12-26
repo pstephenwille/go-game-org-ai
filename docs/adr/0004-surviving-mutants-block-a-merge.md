@@ -1,0 +1,20 @@
+# Surviving mutants block a merge
+
+Agents write every change and merge it once CI passes, and the repair agent's fixes are merged with nobody reviewing them (ADR 0003), so a repo is only as safe as its tests. Mutation testing checks the tests: it makes small deliberate breaks in the code, called mutants, and a mutant that no test catches survives. A pull request now fails if a mutant survives on a line it changed. `actions/check-changed-mutants` runs the check, first in `go-game-engine`.
+
+A survivor needs a test, whose expected result comes from the spec or glossary and never from what the code happens to do. A mutant that makes no difference to what the code does is an exception, listed in the repo's `mutation-testing.json` with its reason. The exception names the line's text, so it lapses when someone edits that line. Skip markers in the code are refused, since they give no reason.
+
+The repair agent can't change `mutation-testing.json`. When it finds a mutant that makes no difference, it stops and asks the owner.
+
+## Considered Options
+
+- **Report survivors without blocking**: rejected. Agents merge once CI passes, so nobody would act on a report.
+- **Check all the code on every pull request**: rejected. It is slow, and old gaps would block unrelated work.
+- **Block when a repo's score falls**: rejected. A score hides which line is untested, and one new gap can hide behind a new test elsewhere.
+
+## Consequences
+
+- Only changed source lines are checked. A pull request that only deletes or weakens tests passes, and shows up only in the repo's full score.
+- Mutation testing finds missing tests, not missing rules, and it doesn't change constants. A passing check isn't proof that a change is right.
+- Some survivors are backup guards, where a second check does the same job. They need a test or an exception too.
+- `cargo-mutants` runs only a crate's Rust tests. Files covered by another command, such as the engine's WebAssembly bindings, are listed in `mutation-testing.json` with that command.

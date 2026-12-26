@@ -43,11 +43,12 @@ describe("A repair that may not be merged", () => {
     assert.match(brokenRule, /scripts/);
   });
 
-  test("changes the repo's workflows or its instructions to agents", () => {
+  test("changes the repo's workflows, its instructions to agents, or which mutants may survive its tests", () => {
     for (const path of [
       ".github/workflows/check.yml",
       ".claude/settings.json",
       "CLAUDE.md",
+      "mutation-testing.json",
     ]) {
       const [brokenRule] = findBrokenRules(upgrades, {
         files: [{ path, status: "modified" }],
