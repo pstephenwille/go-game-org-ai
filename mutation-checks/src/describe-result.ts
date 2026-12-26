@@ -12,17 +12,24 @@ export function describeAllowed(survivors: Survivor[]): string {
   return `The tests miss ${survivors.length} mutants of the lines this branch changed, which are allowed: ${unfinishedCount} in unfinished code with a ticket, and ${exceptionCount} by an exception.`;
 }
 
+function shortenToFirstLine(code: string): string {
+  const [firstLine, ...otherLines] = code.split("\n");
+  return otherLines.length === 0
+    ? firstLine
+    : `${firstLine}… (${otherLines.length + 1} lines)`;
+}
+
 function listSurvivors(survivors: Survivor[]): string {
   return survivors
     .map(
       ({ file, lineNumber, line, mutation }) =>
-        `- ${file}:${lineNumber}: ${mutation}\n    ${line}`,
+        `- ${file}:${lineNumber}: ${mutation}\n    ${shortenToFirstLine(line)}`,
     )
     .join("\n");
 }
 
 function describeMissed(survivors: Survivor[]): string {
-  return `No test fails when these changes are made to the lines this branch changed:\n${listSurvivors(survivors)}\n\nAdd a test that fails for each one. Take what it expects from the spec or glossary, not from what the code does now. If a change makes no difference to what the code does, add an exception to ${SETTINGS_FILE}, with its file, line, mutation and reason. If the code is unfinished, put a block comment above its function with "Unfinished: " and the full URL of its open issue.`;
+  return `No test fails when these changes are made to the lines this branch changed:\n${listSurvivors(survivors)}\n\nAdd a test that fails for each one. Take what it expects from the spec or glossary, not from what the code does now. If a change makes no difference to what the code does, add an exception to ${SETTINGS_FILE}, with its file, line, mutation and reason. If several lines are listed for a change, its line is all of them, separated by \\n. If the code is unfinished, put a block comment above its function with "Unfinished: " and the full URL of its open issue.`;
 }
 
 function describeTimedOut(survivors: Survivor[]): string {
@@ -30,8 +37,8 @@ function describeTimedOut(survivors: Survivor[]): string {
 }
 
 export function describeUnexplained(survivors: Survivor[]): string {
-  const timedOut = survivors.filter((survivor) => survivor.timedOut);
-  const missed = survivors.filter((survivor) => !survivor.timedOut);
+  const timedOut = survivors.filter((survivor) => survivor.testsRanOutOfTime);
+  const missed = survivors.filter((survivor) => !survivor.testsRanOutOfTime);
   return [
     ...(missed.length > 0 ? [describeMissed(missed)] : []),
     ...(timedOut.length > 0 ? [describeTimedOut(timedOut)] : []),

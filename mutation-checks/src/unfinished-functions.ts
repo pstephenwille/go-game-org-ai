@@ -1,11 +1,7 @@
 import { extname } from "node:path";
 import { type ParserPlugin, parse } from "@babel/parser";
+import type { LineRange } from "./line-range.ts";
 import { isMarkedUnfinished } from "./unfinished-work.ts";
-
-export interface LineRange {
-  firstLine: number;
-  lastLine: number;
-}
 
 interface Comment {
   type: string;
@@ -13,18 +9,28 @@ interface Comment {
   loc: { end: { line: number } };
 }
 
-interface SyntaxNode {
-  type: string;
-  loc: { start: { line: number }; end: { line: number } };
-  leadingComments?: Comment[];
-  /** What an export statement exports. */
+interface ExportStatement {
   declaration?: SyntaxNode | null;
-  /** The variables of a variable statement. */
+}
+
+interface VariableStatement {
   declarations?: { init?: SyntaxNode | null }[];
-  /** What a property holds. */
+}
+
+interface PropertyOrLiteral {
   value?: unknown;
 }
 
+interface SyntaxNode
+  extends ExportStatement,
+    VariableStatement,
+    PropertyOrLiteral {
+  type: string;
+  loc: { start: { line: number }; end: { line: number } };
+  leadingComments?: Comment[];
+}
+
+const TYPED_EXTENSIONS = [".ts", ".mts", ".cts"];
 const FUNCTION_TYPES = [
   "FunctionDeclaration",
   "FunctionExpression",
@@ -67,13 +73,20 @@ function listNodesWithin(value: unknown): SyntaxNode[] {
   return [value, ...Object.values(value).flatMap(listNodesWithin)];
 }
 
+function findLanguagePlugins(file: string): ParserPlugin[] {
+  const extension = extname(file);
+  if (extension === ".tsx") return ["typescript", "jsx"];
+  return TYPED_EXTENSIONS.includes(extension) ? ["typescript"] : ["jsx"];
+}
+
 export function findUnfinishedFunctions(
   file: string,
   source: string,
 ): LineRange[] {
-  const plugins: ParserPlugin[] = ["typescript", "decorators"];
-  if (extname(file) === ".tsx") plugins.push("jsx");
-  const { program } = parse(source, { sourceType: "module", plugins });
+  const { program } = parse(source, {
+    sourceType: "module",
+    plugins: [...findLanguagePlugins(file), "decorators"],
+  });
   return listNodesWithin(program)
     .filter((node) => hasUnfinishedMark(node) && holdsFunction(node))
     .map(({ loc }) => ({ firstLine: loc.start.line, lastLine: loc.end.line }));

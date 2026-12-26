@@ -1,11 +1,12 @@
+import { removeIndentation } from "./indentation.ts";
 import type { Exception } from "./settings.ts";
 import type { Survivor } from "./survivor.ts";
 
-/** Matches the line's text and not its number, so an exception lasts until someone edits its line. */
+/** Matches the line's text and not its number, so an exception lasts until someone edits the code it is about. */
 function explains(exception: Exception, survivor: Survivor): boolean {
   return (
     exception.file === survivor.file &&
-    exception.line.trim() === survivor.line &&
+    removeIndentation(exception.line) === survivor.line &&
     exception.mutation === survivor.mutation
   );
 }

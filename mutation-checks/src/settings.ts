@@ -1,5 +1,10 @@
 export interface Exception {
   file: string;
+  /**
+   * The source line, so that the exception lapses when someone edits it.
+   * A TypeScript mutant may span several lines. Then it is all of them, separated by \n.
+   * A Rust mutant is always named by its first line. Indentation doesn't matter.
+   */
   line: string;
   mutation: string;
   /** Why the mutant makes no difference to what the code does. */

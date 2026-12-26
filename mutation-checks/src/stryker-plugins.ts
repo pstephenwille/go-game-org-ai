@@ -11,7 +11,7 @@ import {
   tokens,
 } from "@stryker-mutator/api/plugin";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
-import { NOT_ON_A_CHANGED_LINE } from "./stryker-report.ts";
+import { containsAnyLine } from "./line-range.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
 
 export { strykerValidationSchema } from "@stryker-mutator/vitest-runner";
@@ -20,11 +20,13 @@ export const CHANGED_LINES_IGNORER = "changed-lines";
 export const VERIFIED_VITEST_RUNNER = "verified-vitest";
 const SHORTEST_TIMEOUT_IN_MILLISECONDS = 30_000;
 
+const NOT_ON_A_CHANGED_LINE = "Not on a changed line";
+
+type ChangedLinesByAbsolutePath = Record<string, number[]>;
+
 export interface ChangedLinesOptions {
-  /** The numbers of the changed lines, by absolute path. */
-  changedLines: Record<string, number[]>;
-  /** Lists each file that Stryker looked for mutants in. */
-  searchedFilesList: string;
+  changedLines: ChangedLinesByAbsolutePath;
+  searchedFilesLog: string;
 }
 
 interface SyntaxPath {
@@ -47,13 +49,14 @@ class ChangedLinesIgnorer implements Ignorer {
     const { node, hub } = path as SyntaxPath;
     const { filename } = hub.file.opts;
     if (node.type === "Program") {
-      appendFileSync(this.#options.searchedFilesList, `${filename}\n`);
+      appendFileSync(this.#options.searchedFilesLog, `${filename}\n`);
       return undefined;
     }
     const { loc } = node;
     if (!loc) return undefined;
-    const hasChangedLine = this.#options.changedLines[filename].some(
-      (line) => loc.start.line <= line && line <= loc.end.line,
+    const hasChangedLine = containsAnyLine(
+      { firstLine: loc.start.line, lastLine: loc.end.line },
+      this.#options.changedLines[filename],
     );
     return hasChangedLine ? undefined : NOT_ON_A_CHANGED_LINE;
   }

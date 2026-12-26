@@ -6,6 +6,7 @@ import {
   REPORT_SCHEMA,
   readAgentReport,
 } from "./agent-report.ts";
+import { needsStryker } from "./needs-stryker.ts";
 import { writeRepairPrompt } from "./repair-prompt.ts";
 import type { RepairAgent, RepairRequest } from "./repair-upgrade.ts";
 
@@ -63,7 +64,7 @@ function installSandbox() {
 }
 
 /** The agent works in a sandbox, so what its checks need outside the repo is installed first. */
-function installMutationChecks() {
+function installStryker() {
   execFileSync("npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], {
     cwd: MUTATION_CHECKS,
     stdio: "inherit",
@@ -91,7 +92,7 @@ export class ClaudeRepairAgent implements RepairAgent {
 
   repair(request: RepairRequest): AgentReport {
     installSandbox();
-    installMutationChecks();
+    if (needsStryker()) installStryker();
     execFileSync("npm", ["install", "--global", CLAUDE_CODE], {
       stdio: "inherit",
     });

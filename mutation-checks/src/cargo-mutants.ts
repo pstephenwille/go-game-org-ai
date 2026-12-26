@@ -8,13 +8,13 @@ import {
   readSurvivors,
 } from "./cargo-mutants-report.ts";
 import { countJobs } from "./job-count.ts";
+import { LARGEST_OUTPUT_IN_BYTES } from "./output-limit.ts";
 import type { Mutant, Survivor } from "./survivor.ts";
 
 const ALL_CAUGHT = 0;
 const SOME_SURVIVED = 2;
 const SOME_TIMED_OUT = 3;
 const FINISHED_RUNS = [ALL_CAUGHT, SOME_SURVIVED, SOME_TIMED_OUT];
-const LARGEST_OUTPUT_IN_BYTES = 100 * 1024 * 1024;
 
 const readSource = (file: string) => readFileSync(file, "utf8");
 

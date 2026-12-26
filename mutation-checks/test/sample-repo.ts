@@ -13,12 +13,12 @@ interface CheckResult {
 
 /** A small TypeScript repo in git, tested with vitest. */
 export class SampleRepo {
-  readonly #directory = mkdtempSync(join(tmpdir(), "sample-repo-"));
+  readonly directory = mkdtempSync(join(tmpdir(), "sample-repo-"));
 
   constructor(files: Record<string, string>) {
     symlinkSync(
       join(MUTATION_CHECKS, "node_modules"),
-      join(this.#directory, "node_modules"),
+      join(this.directory, "node_modules"),
     );
     this.write({
       "package.json": '{ "type": "module" }',
@@ -33,18 +33,44 @@ export class SampleRepo {
 
   write(files: Record<string, string>): void {
     for (const [file, content] of Object.entries(files)) {
-      const path = join(this.#directory, file);
+      const path = join(this.directory, file);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, content);
     }
   }
 
-  checkChangedMutants(): CheckResult {
+  move(from: string, to: string): void {
+    this.#git("mv", from, to);
+  }
+
+  stage(): void {
     this.#git("add", ".");
+  }
+
+  checkChangedMutants(): CheckResult {
+    return this.#runCheck("check-changed-mutants-cli.ts", [MAIN_BRANCH]);
+  }
+
+  checkUnfinishedWorkWithoutTickets(): CheckResult {
+    return this.#runCheck("check-unfinished-work-cli.ts", [], {
+      GITHUB_EVENT_NAME: "push",
+    });
+  }
+
+  #runCheck(
+    script: string,
+    scriptArguments: string[],
+    environment: NodeJS.ProcessEnv = {},
+  ): CheckResult {
+    this.stage();
     const { status, stdout, stderr } = spawnSync(
       "node",
-      [join(MUTATION_CHECKS, "src/check-changed-mutants-cli.ts"), MAIN_BRANCH],
-      { cwd: this.#directory, encoding: "utf8" },
+      [join(MUTATION_CHECKS, "src", script), ...scriptArguments],
+      {
+        cwd: this.directory,
+        encoding: "utf8",
+        env: { ...process.env, ...environment },
+      },
     );
     return { passes: status === 0, output: stdout + stderr };
   }
@@ -59,7 +85,7 @@ export class SampleRepo {
         "user.email=test@example.com",
         ...gitArguments,
       ],
-      { cwd: this.#directory },
+      { cwd: this.directory },
     );
   }
 }

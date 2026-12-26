@@ -49,8 +49,19 @@ describe("What the check says when it blocks a merge", () => {
     assert.doesNotMatch(message, /ran out of time/);
   });
 
+  test("shows only the first line of a mutant that spans several, and says how many an exception must name", () => {
+    const message = describeUnexplained([
+      { ...missed, line: "return (\ntotal > 100\n);" },
+    ]);
+
+    assert.match(message, /^ {4}return \(… \(3 lines\)$/m);
+    assert.match(message, /its line is all of them, separated by \\n/);
+  });
+
   test("asks to run the check again when the tests ran out of time", () => {
-    const message = describeUnexplained([{ ...missed, timedOut: true }]);
+    const message = describeUnexplained([
+      { ...missed, testsRanOutOfTime: true },
+    ]);
 
     assert.match(message, /ran out of time[\s\S]*src\/shop\.ts:2/);
     assert.match(message, /Run the check again/);

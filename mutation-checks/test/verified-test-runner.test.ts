@@ -116,6 +116,28 @@ for (const [ending, result] of Object.entries({
   });
 }
 
+describe("A test that fails because it waited too long", () => {
+  for (const failureMessage of [
+    "Test timed out in 30000ms.",
+    "Hook timed out in 30000ms.",
+    "Timed out in waitFor!",
+    "Timed out in waitUntil!",
+    "Matcher did not succeed in time.",
+    "The operation was aborted due to timeout",
+    "connect ETIMEDOUT 127.0.0.1:8000",
+    "Connection timeout after 1000 ms",
+  ]) {
+    test(`doesn't show that it catches a mutant unless it fails again: ${failureMessage}`, async () => {
+      const { status } = await runMutant({
+        withMutant: [{ ...failedAssertion, failureMessage }, passed],
+        withoutMutant: passed,
+      });
+
+      assert.equal(status, MutantRunStatus.Survived);
+    });
+  }
+});
+
 describe("Code that no test runs", () => {
   test("is reported as not covered, so its mutants survive without running every test", async () => {
     const testRunner: TestRunner = {

@@ -11,7 +11,7 @@ import {
 
 const NO_MUTANT = "none";
 const NO_COVERAGE = { static: {}, perTest: {} };
-const RAN_OUT_OF_TIME = /\b(?:Test|Hook) timed out in \d+ms/;
+const RAN_OUT_OF_TIME = /timed ?out|timeout|not succeed in time/i;
 
 function describeFailure(result: MutantRunResult): string {
   switch (result.status) {
@@ -35,8 +35,8 @@ function isFailedAssertion(result: MutantRunResult): boolean {
 
 /**
  * A stopped or slow database fails tests just as a mutant does.
- * So a mutant counts as caught only if the same tests pass again without it,
- * and a mutant that ended in anything but a failed assertion must do so twice.
+ * So a mutant counts as caught only if the same tests pass again without it.
+ * If they crashed or ran out of time, they must also fail a second time with it.
  * When they fail without it too, it throws, and Stryker tries the mutant again
  * in a new process with a new database before it gives up.
  */
@@ -66,33 +66,42 @@ export class VerifiedTestRunner implements TestRunner {
   async mutantRun(options: MutantRunOptions): Promise<MutantRunResult> {
     const result = await this.#testRunner.mutantRun(options);
     if (result.status === MutantRunStatus.Survived) return result;
+    await this.#requirePassWithoutMutant(options, result);
+    return isFailedAssertion(result) ? result : this.#tryAgain(options);
+  }
 
-    const resultWithoutMutant = await this.#testRunner.mutantRun({
+  async #requirePassWithoutMutant(
+    options: MutantRunOptions,
+    resultWithMutant: MutantRunResult,
+  ): Promise<void> {
+    const testFilter =
+      resultWithMutant.status === MutantRunStatus.Killed
+        ? resultWithMutant.killedBy
+        : options.testFilter;
+    const result = await this.#testRunner.mutantRun({
       ...options,
-      testFilter:
-        result.status === MutantRunStatus.Killed
-          ? result.killedBy
-          : options.testFilter,
+      testFilter,
       activeMutant: { ...options.activeMutant, id: NO_MUTANT },
     });
-    if (resultWithoutMutant.status !== MutantRunStatus.Survived) {
+    if (result.status !== MutantRunStatus.Survived) {
       throw new Error(
-        `The tests fail without the mutant too: ${describeFailure(resultWithoutMutant)}`,
+        `The tests fail without the mutant too: ${describeFailure(result)}`,
       );
     }
-    if (isFailedAssertion(result)) return result;
+  }
 
-    const repeatedResult = await this.#testRunner.mutantRun(options);
-    if (repeatedResult.status === MutantRunStatus.Survived) {
-      return repeatedResult;
+  async #tryAgain(options: MutantRunOptions): Promise<MutantRunResult> {
+    const result = await this.#testRunner.mutantRun(options);
+    if (
+      result.status === MutantRunStatus.Survived ||
+      result.status === MutantRunStatus.Killed
+    ) {
+      return result;
     }
     return {
       status: MutantRunStatus.Killed,
-      failureMessage: describeFailure(repeatedResult),
-      killedBy:
-        repeatedResult.status === MutantRunStatus.Killed
-          ? repeatedResult.killedBy
-          : [],
+      failureMessage: describeFailure(result),
+      killedBy: [],
       nrOfTests: 0,
     };
   }

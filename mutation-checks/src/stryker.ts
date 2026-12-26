@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { countJobs } from "./job-count.ts";
 import {
   CHANGED_LINES_IGNORER,
@@ -31,7 +32,7 @@ function matchExactly(file: string): string {
 }
 
 function configureStryker(
-  changedLines: Record<string, number[]>,
+  changedLines: ChangedLinesByRepoPath,
   directory: string,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
@@ -41,7 +42,7 @@ function configureStryker(
         lines,
       ]),
     ),
-    searchedFilesList: join(directory, "searched-files.txt"),
+    searchedFilesLog: join(directory, "searched-files.txt"),
   };
   return {
     ...changedLinesOptions,
@@ -62,7 +63,7 @@ function configureStryker(
   };
 }
 
-function runStryker(changedLines: Record<string, number[]>, directory: string) {
+function runStryker(changedLines: ChangedLinesByRepoPath, directory: string) {
   const configuration = configureStryker(changedLines, directory);
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
@@ -78,9 +79,12 @@ function runStryker(changedLines: Record<string, number[]>, directory: string) {
   return configuration;
 }
 
-function requireSearched(files: string[], searchedFilesList: string): void {
-  const searchedFiles = existsSync(searchedFilesList)
-    ? readFileSync(searchedFilesList, "utf8").split("\n")
+function requireEveryFileSearched(
+  files: string[],
+  searchedFilesLog: string,
+): void {
+  const searchedFiles = existsSync(searchedFilesLog)
+    ? readFileSync(searchedFilesLog, "utf8").split("\n")
     : [];
   const missedFiles = files.filter(
     (file) => !searchedFiles.includes(resolve(file)),
@@ -94,7 +98,7 @@ function requireSearched(files: string[], searchedFilesList: string): void {
 
 /** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
 export function testTypeScriptMutants(
-  changedLines: Record<string, number[]>,
+  changedLines: ChangedLinesByRepoPath,
 ): TestedMutants {
   if (!existsSync(STRYKER)) {
     throw new Error(
@@ -103,13 +107,14 @@ export function testTypeScriptMutants(
   }
   const directory = mkdtempSync(join(tmpdir(), "stryker-"));
   try {
-    const { searchedFilesList, jsonReporter } = runStryker(
+    const { searchedFilesLog, jsonReporter } = runStryker(
       changedLines,
       directory,
     );
-    requireSearched(Object.keys(changedLines), searchedFilesList);
+    requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
     return readTestedMutants(
       JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
+      changedLines,
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });

@@ -1,0 +1,1 @@
+export const LARGEST_OUTPUT_IN_BYTES = 100 * 1024 * 1024;

@@ -52,3 +52,16 @@ describe("The mark of unfinished work", () => {
     });
   }
 });
+
+describe("An unfinished function in a file without types", () => {
+  for (const file of ["src/shop.js", "src/shop.jsx", "src/shop.mjs"]) {
+    test(`is found in ${file}, also when it returns markup`, () => {
+      const source =
+        "/** Unfinished: https://github.com/org/shop/issues/210 */\nexport const DiscountTag = () => <b>Discount</b>;\n";
+
+      assert.deepEqual(findUnfinishedFunctions(file, source), [
+        { firstLine: 2, lastLine: 2 },
+      ]);
+    });
+  }
+});

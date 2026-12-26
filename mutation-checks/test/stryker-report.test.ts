@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { findUnexplained } from "../src/exceptions.ts";
 import {
-  NOT_ON_A_CHANGED_LINE,
   readTestedMutants,
+  type StrykerMutant,
 } from "../src/stryker-report.ts";
 
 const source = `export function isDiscounted(total: number): boolean {
@@ -20,57 +21,115 @@ function reportMutant(status: string, statusReason?: string) {
   return { files: { "src/shop.ts": { source, mutants: [mutant] } } };
 }
 
+const comparisonChanged = { "src/shop.ts": [2] };
+const otherLineChanged = { "src/shop.ts": [3] };
+
 const survivor = {
   file: "src/shop.ts",
   lineNumber: 2,
   line: "return total > 100;",
   mutation: "replace total > 100 with total >= 100",
   isUnfinished: false,
-  timedOut: false,
+  testsRanOutOfTime: false,
 };
 
 describe("A mutant in Stryker's report", () => {
   test("is caught when a test failed because of it", () => {
-    assert.deepEqual(readTestedMutants(reportMutant("Killed")), {
-      mutantCount: 1,
-      survivors: [],
-    });
+    assert.deepEqual(
+      readTestedMutants(reportMutant("Killed"), comparisonChanged),
+      {
+        mutantCount: 1,
+        survivors: [],
+      },
+    );
   });
 
   for (const status of ["Survived", "NoCoverage"]) {
     test(`survived when its status is ${status}`, () => {
-      assert.deepEqual(readTestedMutants(reportMutant(status)).survivors, [
-        survivor,
-      ]);
+      assert.deepEqual(
+        readTestedMutants(reportMutant(status), comparisonChanged).survivors,
+        [survivor],
+      );
     });
   }
 
   test("is not caught when the tests ran out of time, since a slow database does that too", () => {
-    assert.deepEqual(readTestedMutants(reportMutant("Timeout")).survivors, [
-      { ...survivor, timedOut: true },
-    ]);
+    assert.deepEqual(
+      readTestedMutants(reportMutant("Timeout"), comparisonChanged).survivors,
+      [{ ...survivor, testsRanOutOfTime: true }],
+    );
   });
 
   for (const status of ["RuntimeError", "CompileError", "Pending"]) {
     test(`stops the check when its status is ${status}, which doesn't say whether it is caught`, () => {
       assert.throws(
-        () => readTestedMutants(reportMutant(status, "no database")),
+        () =>
+          readTestedMutants(
+            reportMutant(status, "no database"),
+            comparisonChanged,
+          ),
         /could not tell[\s\S]*src\/shop\.ts:2[\s\S]*no database/,
       );
     });
   }
 
-  test("is left out when it is not on a changed line", () => {
+  test("is left out when Stryker ignored it and no line of it changed", () => {
     assert.deepEqual(
-      readTestedMutants(reportMutant("Ignored", NOT_ON_A_CHANGED_LINE)),
+      readTestedMutants(reportMutant("Ignored"), otherLineChanged),
       { mutantCount: 0, survivors: [] },
     );
   });
 
-  test("stops the check when it was ignored for any other reason", () => {
+  test("stops the check when Stryker ignored it on a changed line, whatever reason it gives", () => {
     assert.throws(
-      () => readTestedMutants(reportMutant("Ignored", "Ignored by a comment")),
-      /Ignored by a comment/,
+      () =>
+        readTestedMutants(
+          reportMutant("Ignored", "Not on a changed line"),
+          comparisonChanged,
+        ),
+      /src\/shop\.ts:2[\s\S]*Ignored: Not on a changed line/,
     );
+  });
+});
+
+describe("An exception for a TypeScript mutant that spans several lines", () => {
+  const mutant: StrykerMutant = {
+    status: "Survived",
+    replacement: "true",
+    location: { start: { line: 2, column: 3 }, end: { line: 3, column: 16 } },
+  };
+  const condition = `export const isGift = (total: number) =>
+  total < 5 ||
+    total > 100;
+`;
+  const exception = {
+    file: "src/gift.ts",
+    line: "total < 5 ||\ntotal > 100;",
+    mutation: "replace total < 5 ||… with true",
+    reason: "Every total is a gift this week.",
+  };
+
+  function findUnexplainedIn(source: string, line = exception.line) {
+    const { survivors } = readTestedMutants(
+      { files: { "src/gift.ts": { source, mutants: [mutant] } } },
+      { "src/gift.ts": [3] },
+    );
+    return findUnexplained(survivors, [{ ...exception, line }]);
+  }
+
+  test("allows it when it names all of its lines, with or without their indentation", () => {
+    assert.deepEqual(findUnexplainedIn(condition), []);
+    assert.deepEqual(
+      findUnexplainedIn(condition, "  total < 5 ||\n    total > 100;"),
+      [],
+    );
+  });
+
+  test("no longer allows it once any of its lines is edited", () => {
+    assert.equal(findUnexplainedIn(condition.replace("100", "90")).length, 1);
+  });
+
+  test("doesn't allow it when it names only its first line", () => {
+    assert.equal(findUnexplainedIn(condition, "total < 5 ||").length, 1);
   });
 });

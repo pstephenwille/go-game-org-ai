@@ -12,6 +12,7 @@ const discount = `export function isDiscounted(total: number): boolean {
   return total > 100;
 }
 `;
+const startTest = 'import { test } from "vitest";\ntest("starts", () => {});\n';
 const thoroughTest = `import { expect, test } from "vitest";
 import { isDiscounted } from "../src/shop.ts";
 
@@ -28,8 +29,7 @@ const weakTest = thoroughTest.replace(
 function repoWhoseBranchChanges(files: Record<string, string>): SampleRepo {
   const repo = new SampleRepo({
     "src/shop.ts": untestedBefore,
-    "test/start.test.ts":
-      'import { test } from "vitest";\ntest("starts", () => {});\n',
+    "test/start.test.ts": startTest,
   });
   repo.write(files);
   return repo;
@@ -167,6 +167,106 @@ test("a member gets a gift", () => {
     assert.equal(passes, false, output);
     assert.match(output, /src\/\[shop\]\.ts:2: replace total > 100/);
   });
+});
+
+describe("A branch that renames a TypeScript file", () => {
+  function repoWhoseBranchRenamesShop(newName: string): SampleRepo {
+    const repo = new SampleRepo({
+      "src/shop.ts": untestedBefore + discount,
+      "test/start.test.ts": startTest,
+    });
+    repo.move("src/shop.ts", newName);
+    return repo;
+  }
+
+  test("passes when it edits no line, whatever its tests miss in the file", () => {
+    const { passes, output } =
+      repoWhoseBranchRenamesShop("src/store.ts").checkChangedMutants();
+
+    assert.equal(passes, true, output);
+    assert.match(output, /0 mutants/);
+  });
+
+  test("is checked on the lines it edits, also when the file becomes a React file", () => {
+    const repo = repoWhoseBranchRenamesShop("src/store.tsx");
+    repo.write({
+      "src/store.tsx": untestedBefore + discount.replace("100", "90"),
+    });
+    const { passes, output } = repo.checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.doesNotMatch(output, /src\/store\.tsx:[12]:/);
+    assert.match(output, /src\/store\.tsx:5: replace total > 90/);
+  });
+});
+
+describe("A TypeScript file that git or Stryker could overlook", () => {
+  test("is checked when the repo's git attributes call it binary", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ".gitattributes": "*.ts -diff\n",
+      "src/shop.ts": untestedBefore + discount,
+      "test/shop.test.ts": weakTest,
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /src\/shop\.ts:5: replace total > 100/);
+  });
+
+  test("is checked when its name isn't plain ASCII", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      "src/é.ts": discount,
+      "test/shop.test.ts": weakTest.replace("shop.ts", "é.ts"),
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /src\/é\.ts:2: replace total > 100/);
+  });
+
+  test("may not hide its lines with a comment that imitates the check's own reason, whatever its name", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      "src/é.ts": `// Stryker disable all: Not on a changed line\n${discount}`,
+      "test/shop.test.ts": weakTest.replace("shop.ts", "é.ts"),
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /Remove the marker[\s\S]*src\/é\.ts:1/);
+  });
+});
+
+describe("A source file with another extension that Stryker can break", () => {
+  const untypedDiscount = discount.replace(": number): boolean", ")");
+  const discountTag =
+    "export const DiscountTag = (total) => total > 100 && <b>Discount</b>;\n";
+
+  for (const [extension, source] of Object.entries({
+    mts: discount,
+    cts: discount,
+    js: untypedDiscount,
+    mjs: untypedDiscount,
+    jsx: discountTag,
+  })) {
+    test(`is checked when it is .${extension}`, () => {
+      const file = `src/shop.${extension}`;
+      const { passes, output } = repoWhoseBranchChanges({
+        [file]: source,
+      }).checkChangedMutants();
+
+      assert.equal(passes, false, output);
+      assert.match(output, /src\/shop\.\w+:\d: replace total > 100 with/);
+    });
+  }
+
+  for (const extension of ["html", "vue", "svelte"]) {
+    test(`is refused when it is .${extension}, because the check can't read the code inside it`, () => {
+      const file = `src/shop.${extension}`;
+      const { passes, output } = repoWhoseBranchChanges({
+        [file]: "<script>const total = 100;</script>\n",
+      }).checkChangedMutants();
+
+      assert.equal(passes, false, output);
+      assert.match(output, new RegExp(`can't check the code in ${file}`));
+    });
+  }
 });
 
 describe("Unfinished TypeScript with a ticket", () => {

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { diffWithBase } from "./branch-diff.ts";
 import {
   findRustSurvivors,
   listMutantsIn,
@@ -8,7 +9,7 @@ import { findChangedLines } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
 import { describeAllowed, describeUnexplained } from "./describe-result.ts";
 import { findUnexplained } from "./exceptions.ts";
-import { git } from "./git.ts";
+import { matchPattern } from "./git.ts";
 import {
   readSettings,
   SETTINGS_FILE,
@@ -16,12 +17,18 @@ import {
 } from "./settings.ts";
 import { findSkipMarkers } from "./skip-markers.ts";
 import { readSourceFiles } from "./source-files.ts";
+import {
+  inSourceFolder,
+  PAGES_WITH_SCRIPTS,
+  RUST_FILES,
+  SCRIPT_FILES,
+} from "./source-patterns.ts";
 import type { Survivor } from "./survivor.ts";
 
-const RUST_SOURCES = "src/**/*.rs";
-const TYPESCRIPT_SOURCES = "src/**/*.ts";
-const REACT_SOURCES = "src/**/*.tsx";
-const ALL_SOURCES = [RUST_SOURCES, TYPESCRIPT_SOURCES, REACT_SOURCES];
+const RUST_SOURCES = inSourceFolder(RUST_FILES);
+const SCRIPT_SOURCES = SCRIPT_FILES.map(inSourceFolder);
+const PAGE_SOURCES = PAGES_WITH_SCRIPTS.map(inSourceFolder);
+const ALL_SOURCES = [RUST_SOURCES, ...SCRIPT_SOURCES, ...PAGE_SOURCES];
 
 function fail(message: string): never {
   console.error(message);
@@ -32,14 +39,10 @@ function checkRust(
   baseBranch: string,
   testedByCommand?: TestedByCommand,
 ): Survivor[] {
-  const diff = git(
-    "diff",
-    "--no-ext-diff",
-    "--merge-base",
+  const diff = diffWithBase({
     baseBranch,
-    "--",
-    `:(glob)${RUST_SOURCES}`,
-  );
+    pathspecs: [matchPattern(RUST_SOURCES)],
+  });
   if (diff === "") return [];
   const diffFile = writeDiff(diff);
   const filesTestedByCommand = testedByCommand?.files ?? [];
@@ -55,10 +58,7 @@ function checkRust(
 
 /** Loads Stryker only when TypeScript changed, so a Rust repo doesn't have to install it. */
 async function checkTypeScript(baseBranch: string): Promise<Survivor[]> {
-  const changedLines = {
-    ...findChangedLines(baseBranch, TYPESCRIPT_SOURCES),
-    ...findChangedLines(baseBranch, REACT_SOURCES),
-  };
+  const changedLines = findChangedLines(baseBranch, SCRIPT_SOURCES);
   if (Object.keys(changedLines).length === 0) return [];
   const { testTypeScriptMutants } = await import("./stryker.ts");
   const { mutantCount, survivors } = testTypeScriptMutants(changedLines);
@@ -80,17 +80,21 @@ if (skipMarkers.length > 0) {
   );
 }
 
-const changedFiles = git(
-  "diff",
-  "--name-only",
-  "--merge-base",
+const changedFiles = diffWithBase({
   baseBranch,
-  "--",
-  ...ALL_SOURCES.map((pattern) => `:(glob)${pattern}`),
-);
+  pathspecs: ALL_SOURCES.map(matchPattern),
+  format: ["--name-only"],
+});
 if (changedFiles === "") {
   console.log(`No source changed since ${baseBranch}.`);
   process.exit(0);
+}
+
+const changedPages = Object.keys(findChangedLines(baseBranch, PAGE_SOURCES));
+if (changedPages.length > 0) {
+  fail(
+    `The mutation check can't check the code in ${changedPages.join(", ")}. Move the code to a TypeScript file in src/, and the page out of src/.`,
+  );
 }
 
 const survivors = [
