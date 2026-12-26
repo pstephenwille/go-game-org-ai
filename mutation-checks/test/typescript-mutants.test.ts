@@ -433,6 +433,33 @@ test.each(${JSON.stringify(discountNumbers)})("only a total over %d is discounte
   });
 });
 
+describe("A space between two elements of a page", () => {
+  test("isn't tried or counted, because a test for it would only repeat the text", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      "src/note.tsx":
+        'export const note = <p>Read{" "}<a href="/rules">the rules</a></p>;\n',
+    }).checkChangedMutants();
+
+    assert.equal(passes, true, output);
+    assert.match(output, /all 0 mutants/);
+  });
+
+  test("is the only text that is left out, and code that needs a space is still checked", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      "src/note.tsx": `export const label = <a title={" "}>{"Rules"}</a>;
+export const joinWords = (words: string[]) => words.join(" ");
+export const nothing = <p>{""}</p>;
+`,
+    }).checkChangedMutants();
+
+    assert.equal(passes, false, output);
+    assert.match(output, /note\.tsx:1: replace " " with ""/);
+    assert.match(output, /note\.tsx:1: replace "Rules" with ""/);
+    assert.match(output, /note\.tsx:2: replace " " with ""/);
+    assert.match(output, /note\.tsx:3: replace "" with/);
+  });
+});
+
 describe("Unfinished TypeScript with a ticket", () => {
   const refund = "export const isRefunded = (total: number) => total > 100;\n";
 

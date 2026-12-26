@@ -1,6 +1,7 @@
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { removeIndentation } from "./indentation.ts";
 import { containsAnyLine, type LineRange } from "./line-range.ts";
+import { removesOnlySpaces } from "./space-between-elements.ts";
 import type { Survivor } from "./survivor.ts";
 import {
   findTextConstants,
@@ -103,11 +104,16 @@ function describeMutant(
 /** The reason for ignoring a mutant proves nothing, because a comment in the code can give the same one. */
 function isRightlyIgnored(
   mutant: StrykerMutant,
+  source: string,
   changedLines: number[],
 ): boolean {
   return (
     mutant.status === IGNORED &&
-    !containsAnyLine(readLines(mutant), changedLines)
+    (!containsAnyLine(readLines(mutant), changedLines) ||
+      removesOnlySpaces(
+        readOriginal(source, mutant.location),
+        mutant.replacement,
+      ))
   );
 }
 
@@ -121,7 +127,7 @@ function listTestedMutants(
       textConstants: findTextConstants(file, source),
     };
     return mutants
-      .filter((mutant) => !isRightlyIgnored(mutant, changedLines[file]))
+      .filter((mutant) => !isRightlyIgnored(mutant, source, changedLines[file]))
       .map((mutant) => ({
         id: mutant.id,
         status: mutant.status,
