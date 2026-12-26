@@ -13,6 +13,7 @@ const source = `export function isDiscounted(total: number): boolean {
 
 function reportMutant(status: string, statusReason?: string) {
   const mutant = {
+    id: "1",
     status,
     statusReason,
     replacement: "total >= 100",
@@ -40,6 +41,7 @@ describe("A mutant in Stryker's report", () => {
       readTestedMutants(reportMutant("Killed"), comparisonChanged),
       {
         mutantCount: 1,
+        triedCount: 1,
         survivors: [],
       },
     );
@@ -77,7 +79,7 @@ describe("A mutant in Stryker's report", () => {
   test("is left out when Stryker ignored it and no line of it changed", () => {
     assert.deepEqual(
       readTestedMutants(reportMutant("Ignored"), otherLineChanged),
-      { mutantCount: 0, survivors: [] },
+      { mutantCount: 0, triedCount: 0, survivors: [] },
     );
   });
 
@@ -95,6 +97,7 @@ describe("A mutant in Stryker's report", () => {
 
 describe("An exception for a TypeScript mutant that spans several lines", () => {
   const mutant: StrykerMutant = {
+    id: "1",
     status: "Survived",
     replacement: "true",
     location: { start: { line: 2, column: 3 }, end: { line: 3, column: 16 } },

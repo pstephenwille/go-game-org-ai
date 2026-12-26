@@ -9,7 +9,7 @@ describe("What the check says when it passes", () => {
   test("is that the tests catch every mutant, when none survived", () => {
     assert.equal(
       describeAllowed([], []),
-      "The tests catch every mutant of the lines this branch changed.",
+      "The tests catch every mutant that was tried of the lines this branch changed.",
     );
   });
 

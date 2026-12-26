@@ -305,11 +305,12 @@ test("a long list of messages is cut short", () => {
   });
 });
 
-describe("Tests that only work in the repo's own folder", () => {
+describe("Tests that run in a browser, and so only in the repo's own folder", () => {
   const testInItsOwnFolder = thoroughTest.replace(
     "() => {",
     '() => {\n  expect(existsSync(".git")).toBe(true);',
   );
+  const onGitHub = { GITHUB_ACTIONS: "true" };
   const changes = {
     "src/shop.ts": untestedBefore + discount,
     "test/shop.test.ts": `import { existsSync } from "node:fs";\n${testInItsOwnFolder}`,
@@ -318,7 +319,7 @@ describe("Tests that only work in the repo's own folder", () => {
 
   test("are run there when the settings say so, and the code is left as it was", () => {
     const repo = repoWhoseBranchChanges(changes);
-    const { passes, output } = repo.checkChangedMutants();
+    const { passes, output } = repo.checkChangedMutants(onGitHub);
 
     assert.equal(passes, true, output);
     assert.match(output, /The tests catch every mutant/);
@@ -336,7 +337,7 @@ test("the first test is as it was", () => {
   expect(readFileSync("test/start.test.ts", "utf8")).toMatch(/^import/);
 });
 `,
-    }).checkChangedMutants();
+    }).checkChangedMutants(onGitHub);
 
     assert.equal(passes, true, output);
   });
@@ -345,7 +346,10 @@ test("the first test is as it was", () => {
     skip: !existsSync(OTHER_DISK),
   }, () => {
     const repo = repoWhoseBranchChanges(changes);
-    const { passes, output } = repo.checkChangedMutants({ TMPDIR: OTHER_DISK });
+    const { passes, output } = repo.checkChangedMutants({
+      ...onGitHub,
+      TMPDIR: OTHER_DISK,
+    });
 
     assert.equal(passes, true, output);
     assert.equal(repo.read("src/shop.ts"), changes["src/shop.ts"]);
@@ -363,7 +367,7 @@ test("runs until the system is out of memory", () => {
 });
 `,
     });
-    const { passes, output } = repo.checkChangedMutants();
+    const { passes, output } = repo.checkChangedMutants(onGitHub);
 
     assert.equal(passes, false, output);
     assert.match(output, /Stryker could not finish/);
@@ -375,9 +379,57 @@ test("runs until the system is out of memory", () => {
     const { passes, output } = repoWhoseBranchChanges({
       ...changes,
       "mutation-testing.json": "{}",
-    }).checkChangedMutants();
+    }).checkChangedMutants(onGitHub);
 
     assert.equal(passes, false, output);
+  });
+
+  test("stop the check on a developer's computer, before it touches a file", () => {
+    const { passes, output } = repoWhoseBranchChanges(
+      changes,
+    ).checkChangedMutants({ GITHUB_ACTIONS: "" });
+
+    assert.equal(passes, false, output);
+    assert.match(output, /runs only on GitHub/);
+    assert.doesNotMatch(output, /Stryker/);
+  });
+
+  const discountNumbers = Array.from(Array(20).keys());
+  const manyDiscounts = discountNumbers
+    .map((number) =>
+      discount
+        .replace("isDiscounted", `isDiscounted${number}`)
+        .replace("100", String(number)),
+    )
+    .join("");
+
+  test("check a sample of a large change, and say how large it is", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "src/shop.ts": manyDiscounts,
+      "test/shop.test.ts": `import { expect, test } from "vitest";
+import * as shop from "../src/shop.ts";
+
+test.each(${JSON.stringify(discountNumbers)})("only a total over %d is discounted", (number) => {
+  expect(shop[\`isDiscounted\${number}\`](number + 1)).toBe(true);
+  expect(shop[\`isDiscounted\${number}\`](number)).toBe(false);
+});
+`,
+    }).checkChangedMutants(onGitHub);
+
+    assert.equal(passes, true, output);
+    assert.match(output, /Stryker tried 40 of the 1\d\d mutants/);
+  });
+
+  test("block a large change with every survivor in the sample", () => {
+    const { passes, output } = repoWhoseBranchChanges({
+      ...changes,
+      "src/shop.ts": manyDiscounts,
+      "test/shop.test.ts": startTest,
+    }).checkChangedMutants(onGitHub);
+
+    assert.equal(passes, false, output);
+    assert.equal(output.match(/^- src\/shop\.ts:/gm)?.length, 40);
   });
 });
 

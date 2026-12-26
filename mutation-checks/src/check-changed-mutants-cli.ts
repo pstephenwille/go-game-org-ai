@@ -63,13 +63,20 @@ async function checkTypeScript(
 ): Promise<Survivor[]> {
   const changedLines = findChangedLines(baseBranch, SCRIPT_SOURCES);
   if (Object.keys(changedLines).length === 0) return [];
+  if (testsRunInBrowser && process.env.GITHUB_ACTIONS !== "true") {
+    fail(
+      "This repo's mutation check runs only on GitHub, because it breaks the changed files in place. Push the branch and open a pull request to run it.",
+    );
+  }
   const { testTypeScriptMutants } = await import("./stryker.ts");
-  const { mutantCount, survivors } = testTypeScriptMutants(
+  const { mutantCount, triedCount, survivors } = testTypeScriptMutants(
     changedLines,
     testsRunInBrowser,
   );
   console.log(
-    `Stryker made ${mutantCount} mutants of the TypeScript lines this branch changed.`,
+    triedCount === mutantCount
+      ? `Stryker made ${mutantCount} mutants of the TypeScript lines this branch changed.`
+      : `Stryker tried ${triedCount} of the ${mutantCount} mutants of the TypeScript lines this branch changed.`,
   );
   return survivors;
 }

@@ -11,22 +11,29 @@ import {
   tokens,
 } from "@stryker-mutator/api/plugin";
 import type {
-  MutantRunOptions,
-  MutantRunResult,
+  MutationTestingPlanReadyEvent,
+  Reporter,
+} from "@stryker-mutator/api/report";
+import {
+  type MutantRunOptions,
+  type MutantRunResult,
+  MutantRunStatus,
 } from "@stryker-mutator/api/test-runner";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
 import { containsAnyLine } from "./line-range.ts";
-import {
-  allowSlowTests,
-  limitBrowserTests,
-  type TestTimeouts,
-} from "./test-timeouts.ts";
+import { chooseSample, mayTry } from "./mutant-sample.ts";
+import { SampleFiles } from "./sample-files.ts";
+import { allowSlowTests, type TestTimeouts } from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
 
 export { strykerValidationSchema } from "@stryker-mutator/vitest-runner";
 
 export const CHANGED_LINES_IGNORER = "changed-lines";
 export const VERIFIED_VITEST_RUNNER = "verified-vitest";
+export const SAMPLE_REPORTER = "sample";
+
+const IGNORED = "Ignored";
+const NOT_TRIED = { status: MutantRunStatus.Survived, nrOfTests: 0 } as const;
 
 const NOT_ON_A_CHANGED_LINE = "Not on a changed line";
 
@@ -35,6 +42,20 @@ type ChangedLinesByAbsolutePath = Record<string, number[]>;
 export interface ChangedLinesOptions {
   changedLines: ChangedLinesByAbsolutePath;
   searchedFilesLog: string;
+}
+
+export interface SampleLimits {
+  mutants: number;
+  milliseconds: number;
+}
+
+/** Without these, every mutant is tried. */
+export interface SampleOptions {
+  sample?: { limits: SampleLimits; directory: string };
+}
+
+function readSampleOptions(options: StrykerOptions): SampleOptions["sample"] {
+  return (options as unknown as SampleOptions).sample;
 }
 
 interface SyntaxPath {
@@ -81,12 +102,42 @@ function listTestConfigs(vitestRunner: unknown): TestTimeouts[] {
   );
 }
 
-class TimedVitestRunner extends VerifiedTestRunner {
-  readonly #vitestRunner: unknown;
+/** Stryker makes its plan before it tries the first mutant, so that is when the time starts. */
+class SampleReporter implements Reporter {
+  static inject = tokens(commonTokens.options);
+  readonly #options: SampleOptions["sample"];
 
-  constructor(vitestRunner: ReturnType<(typeof vitestPlugins)[0]["factory"]>) {
+  constructor(options: StrykerOptions) {
+    this.#options = readSampleOptions(options);
+  }
+
+  onMutationTestingPlanReady({
+    mutantPlans,
+  }: MutationTestingPlanReadyEvent): void {
+    if (!this.#options) return;
+    const { limits, directory } = this.#options;
+    const mutants = mutantPlans
+      .map(({ mutant }) => mutant)
+      .filter(({ status }) => status !== IGNORED);
+    new SampleFiles(directory).writeSample({
+      mutantIds: chooseSample(mutants, limits.mutants),
+      endsAt: Date.now() + limits.milliseconds,
+    });
+  }
+}
+
+class RepoTestRunner extends VerifiedTestRunner {
+  readonly #vitestRunner: unknown;
+  readonly #sampleFiles?: SampleFiles;
+
+  constructor(
+    vitestRunner: ReturnType<(typeof vitestPlugins)[0]["factory"]>,
+    options: StrykerOptions,
+  ) {
     super(vitestRunner);
     this.#vitestRunner = vitestRunner;
+    const sample = readSampleOptions(options);
+    if (sample) this.#sampleFiles = new SampleFiles(sample.directory);
   }
 
   override async init(): Promise<void> {
@@ -94,18 +145,28 @@ class TimedVitestRunner extends VerifiedTestRunner {
     listTestConfigs(this.#vitestRunner).forEach(allowSlowTests);
   }
 
-  override mutantRun(options: MutantRunOptions): Promise<MutantRunResult> {
-    listTestConfigs(this.#vitestRunner).forEach(limitBrowserTests);
-    return super.mutantRun(options);
+  override async mutantRun(
+    options: MutantRunOptions,
+  ): Promise<MutantRunResult> {
+    const { id } = options.activeMutant;
+    const sample = this.#sampleFiles?.readSample();
+    if (!sample || mayTry(id, sample, Date.now())) {
+      return super.mutantRun(options);
+    }
+    this.#sampleFiles?.recordSkipped(id);
+    return NOT_TRIED;
   }
 }
 
-function createTimedVitestRunner(
+function createRepoTestRunner(
   injector: Injector<PluginContext>,
-): TimedVitestRunner {
-  return new TimedVitestRunner(vitestPlugins[0].factory(injector));
+): RepoTestRunner {
+  return new RepoTestRunner(
+    vitestPlugins[0].factory(injector),
+    injector.resolve(commonTokens.options),
+  );
 }
-createTimedVitestRunner.inject = tokens(commonTokens.injector);
+createRepoTestRunner.inject = tokens(commonTokens.injector);
 
 export const strykerPlugins = [
   declareClassPlugin(
@@ -113,9 +174,10 @@ export const strykerPlugins = [
     CHANGED_LINES_IGNORER,
     ChangedLinesIgnorer,
   ),
+  declareClassPlugin(PluginKind.Reporter, SAMPLE_REPORTER, SampleReporter),
   declareFactoryPlugin(
     PluginKind.TestRunner,
     VERIFIED_VITEST_RUNNER,
-    createTimedVitestRunner,
+    createRepoTestRunner,
   ),
 ];

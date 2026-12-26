@@ -11,11 +11,23 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 - The action installs Stryker and configures it, so a repo only has to use the action. A repo's own Stryker configuration is not read, because it could hide mutants without a reason.
 - Stryker breaks everything that contains a changed line, such as a condition over several lines of which one changed.
 - A slow or stopped database fails tests just as a mutant does. So a mutant counts as caught only if the tests that failed pass again without it, and then the tests fail a second time with it, for whatever reason. This holds for every failure, because Stryker doesn't always say that a test ran out of time. A browser test that waited in vain for an element looks like any other.
-- Tests get at least 30 seconds before they time out, because a slow database can hold them up. Browser tests get at most 6 seconds with a mutant instead, because one whose element is gone waits until its time is up, and a large change would take too long to check. A limit that is too short for the machine can't hide a mutant, because the tests must pass within it without the mutant.
+- Tests get at least 30 seconds before they time out, because a slow database can hold them up. Browser tests keep the repo's own limit, because one whose element is gone waits for all of it.
 - A new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
-- Stryker tests a copy of the repo. `testsRunInBrowser` in `mutation-testing.json` makes it break the changed files in the repo itself and put them back afterward, also when Stryker is killed. Edits saved to those files while the check runs are lost. It also runs more tests at once, since browser tests mostly wait. The website needs this, because Vite won't serve the engine's WebAssembly from outside the project.
+- Stryker tests a copy of the repo, except where tests run in a browser.
 - The check fails when Stryker can't tell whether a mutant is caught, or didn't look at a changed file.
 - Stryker has no type checking here, because its type checker needs a compiler API that TypeScript 7 no longer has. A mutant that only the compiler would refuse needs a test or an exception.
+
+## Browser tests
+
+The website's tests run in a browser and are the slowest. Trying every mutant of a change of about 370 lines hadn't finished after 16 minutes. So where `testsRunInBrowser` is set in `mutation-testing.json`, the check tries a sample:
+
+- It tries at most 40 mutants, spread evenly over the changed files and over the lines in each. The choice uses no chance, so the same code always gives the same sample.
+- It starts no more mutants after 5 minutes. If none has survived by then, it passes.
+- It says how many mutants it tried, out of how many, and lists every survivor it found.
+
+This gives up certainty: **the check can miss a gap in the tests**. The larger the change, the smaller the part it tries. The other repos still try every mutant.
+
+Vite won't serve the engine's WebAssembly from outside the project, so Stryker can't test a copy of this repo. It breaks the changed files in place and puts them back, also when it is killed. The check therefore runs only on GitHub, and refuses to start on a developer's computer, where it could touch uncommitted work.
 
 ## Text covered elsewhere
 
@@ -40,6 +52,7 @@ A ticket makes unfinished work tracked, not safe. Merging deploys to the live si
 
 - **Report survivors without blocking**: rejected. Agents merge once CI passes, so nobody would act on a report.
 - **Check all the code on every pull request**: rejected. It is slow, and old gaps would block unrelated work.
+- **Try every mutant of the website too**: rejected. It takes too long and uses too many resources.
 - **Refuse every skipped test**: rejected. A feature can be merged before it is ready to be tested.
 - **Block when a repo's score falls**: rejected. A score hides which line is untested, and one new gap can hide behind a new test elsewhere.
 

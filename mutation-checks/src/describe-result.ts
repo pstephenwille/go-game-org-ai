@@ -7,7 +7,7 @@ export function describeAllowed(
 ): string {
   const survivorCount = survivors.length + coveredElsewhere.length;
   if (survivorCount === 0) {
-    return "The tests catch every mutant of the lines this branch changed.";
+    return "The tests catch every mutant that was tried of the lines this branch changed.";
   }
   const unfinishedCount = survivors.filter(
     ({ isUnfinished }) => isUnfinished,

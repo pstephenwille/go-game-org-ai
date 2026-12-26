@@ -11,9 +11,12 @@ import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { countBrowserJobs, countJobs } from "./job-count.ts";
 import { restoreAfter } from "./restore-files.ts";
+import { SampleFiles } from "./sample-files.ts";
 import {
   CHANGED_LINES_IGNORER,
   type ChangedLinesOptions,
+  SAMPLE_REPORTER,
+  type SampleOptions,
   VERIFIED_VITEST_RUNNER,
 } from "./stryker-plugins.ts";
 import { readTestedMutants, type TestedMutants } from "./stryker-report.ts";
@@ -24,6 +27,10 @@ const STRYKER = join(
 );
 const PLUGINS = join(import.meta.dirname, "stryker-plugins.ts");
 const LONGEST_MUTANT_RUN_IN_MILLISECONDS = 300_000;
+const LONGEST_SAMPLED_RUN_IN_MILLISECONDS = 60_000;
+/** Browser tests are too slow to try every mutant (ADR 0004). */
+const BROWSER_SAMPLE = { mutants: 40, milliseconds: 5 * 60_000 };
+const NO_LIMIT = 0;
 /** A new test process starts a new database, before the tables of old tests slow it down. */
 const MUTANTS_PER_TEST_PROCESS = 25;
 /** Stryker moves its backup back in place, which fails between disks. */
@@ -48,21 +55,27 @@ function configureStryker(
     ),
     searchedFilesLog: join(directory, "searched-files.txt"),
   };
+  const sampleOptions: SampleOptions = testsRunInBrowser
+    ? { sample: { limits: BROWSER_SAMPLE, directory } }
+    : {};
   return {
     ...changedLinesOptions,
+    ...sampleOptions,
     mutate: Object.keys(changedLines).map(matchExactly),
     plugins: [PLUGINS],
     ignorers: [CHANGED_LINES_IGNORER],
     testRunner: VERIFIED_VITEST_RUNNER,
     vitest: { related: false },
     concurrency: testsRunInBrowser ? countBrowserJobs() : countJobs(),
-    maxTestRunnerReuse: MUTANTS_PER_TEST_PROCESS,
-    timeoutMS: LONGEST_MUTANT_RUN_IN_MILLISECONDS,
+    maxTestRunnerReuse: testsRunInBrowser ? NO_LIMIT : MUTANTS_PER_TEST_PROCESS,
+    timeoutMS: testsRunInBrowser
+      ? LONGEST_SAMPLED_RUN_IN_MILLISECONDS
+      : LONGEST_MUTANT_RUN_IN_MILLISECONDS,
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
     inPlace: testsRunInBrowser,
     disableTypeChecks: false,
-    reporters: ["json"],
+    reporters: ["json", SAMPLE_REPORTER],
     jsonReporter: { fileName: join(directory, "report.json") },
     allowConsoleColors: false,
     warnings: { unknownOptions: false },
@@ -131,6 +144,7 @@ function testInDirectory(
     return readTestedMutants(
       JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
       changedLines,
+      testsRunInBrowser ? new SampleFiles(directory).listTried() : undefined,
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });
