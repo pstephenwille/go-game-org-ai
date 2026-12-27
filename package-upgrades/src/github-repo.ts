@@ -296,13 +296,12 @@ export class GitHubRepo implements Repo {
     this.#runOnPullRequests("close", UPGRADE_BRANCH);
   }
 
+  commentOnPullRequest(body: string) {
+    this.#runOnPullRequests("comment", UPGRADE_BRANCH, "--body", body);
+  }
+
   notifyOwnerOnPullRequest(body: string) {
-    this.#runOnPullRequests(
-      "comment",
-      UPGRADE_BRANCH,
-      "--body",
-      `@${this.#settings.owner} ${body}`,
-    );
+    this.commentOnPullRequest(`@${this.#settings.owner} ${body}`);
   }
 
   /** Naming the repo keeps gh from switching or deleting local branches. */

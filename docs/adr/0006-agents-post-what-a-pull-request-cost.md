@@ -19,6 +19,15 @@ The comment also says how much of the cost went to **mutation fixes**: the work 
 - It ends when the agent sees that the check passed, locally or on GitHub, or else at the merge.
 - The Rust and TypeScript checks print the same text, so both are read the same way. **Changing the wording in `mutation-checks/src/describe-result.ts` means changing `agent-costs/src/mutation-fixes.ts` too.**
 
+## The repair agent
+
+The repair agent (ADR 0003) runs in GitHub's workflow, where our own code merges its pull request. That code posts the comment after the merge, in the same form.
+
+- The total is the one Claude Code reports for the run, so it isn't an estimate, and the comment says so.
+- Claude Code doesn't report mutation fixes separately. Their part is worked out from the run's transcript, as their share of the tokens' price.
+- The upgrade is already merged and released by then, so a comment that can't be posted only leaves an error in the workflow's log.
+- A repair that isn't merged reports its cost on its issue instead.
+
 ## How it works
 
 - A Stop hook runs after each response, in a process of its own, so no response waits for it. It does nothing in a session without a `gh pr merge` command.
@@ -35,7 +44,7 @@ The comment also says how much of the cost went to **mutation fixes**: the work 
 
 ## Consequences
 
-- The figures are estimates. Whether a command changed files is judged from its text, so a response can land on the wrong side.
+- The figures are estimates, except the repair agent's total. Whether a command changed files is judged from its text, so a response can land on the wrong side.
 - Claude Code's transcript format isn't a public contract, so an update can break this. Before the release, a dry run over the transcripts of past sessions found 311 of 327 merged pull requests. Of the missing ones that were traced, one was merged by GitHub's bot, and no transcript shows a merge command for the rest.
 - When a session works on two pull requests at once, all its work during a fix counts as fixing.
 - A clone counts only once it has version 0.5.0 of the plugin or later.

@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Always-on engineering rules, domain term lookup and agent cost comments for every repo",
   "author": { "name": "go-game" }
 }

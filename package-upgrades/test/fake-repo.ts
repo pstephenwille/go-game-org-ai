@@ -17,12 +17,14 @@ interface FakeRepoSetup {
     checksPass?: boolean;
     pushFails?: boolean;
     notifyingFails?: boolean;
+    commentingFails?: boolean;
   };
 }
 
 interface FakePullRequest {
   body: string;
   comments: string[];
+  ownerNotifications: string[];
   state: "open" | "merged" | "closed";
 }
 
@@ -135,7 +137,12 @@ export class FakeRepo implements Repo {
 
   openPullRequest(body: string) {
     if (this.#setup.repair?.pushFails) throw new Error("the push was refused");
-    this.pullRequests.push({ body, comments: [], state: "open" });
+    this.pullRequests.push({
+      body,
+      comments: [],
+      ownerNotifications: [],
+      state: "open",
+    });
   }
 
   mergePullRequest() {
@@ -147,9 +154,14 @@ export class FakeRepo implements Repo {
     this.#pullRequest.state = "closed";
   }
 
+  commentOnPullRequest(body: string) {
+    if (this.#setup.repair?.commentingFails) throw new Error("no comment");
+    this.#pullRequest.comments.push(body);
+  }
+
   notifyOwnerOnPullRequest(body: string) {
     if (this.#setup.repair?.notifyingFails) throw new Error("no comment");
-    this.#pullRequest.comments.push(body);
+    this.#pullRequest.ownerNotifications.push(body);
   }
 
   get #pullRequest() {

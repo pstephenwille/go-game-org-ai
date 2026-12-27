@@ -4,6 +4,8 @@ export interface AgentReport {
   testChanges: string;
   /** Missing when the run was stopped before it could say. */
   costInDollars?: number;
+  /** The file with every step of the run, missing when Claude Code left none. */
+  transcript?: string;
 }
 
 /** What Claude Code is asked to return at the end of the run. */

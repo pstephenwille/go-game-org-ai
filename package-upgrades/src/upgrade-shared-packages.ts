@@ -1,4 +1,6 @@
+import type { AgentReport } from "./agent-report.ts";
 import { describeFailure, quoteError } from "./describe-failure.ts";
+import { describeRepairCost } from "./repair-cost.ts";
 import {
   markRepairTried,
   type RepairAgent,
@@ -66,6 +68,17 @@ function tryToStartScoreRun(repo: Repo) {
   }
 }
 
+/** The repair is already merged and released, so a missing comment is no reason to fail it. */
+function tryToPostCost(repo: Repo, mergedRepair: AgentReport) {
+  try {
+    repo.commentOnPullRequest(describeRepairCost(mergedRepair));
+  } catch (error) {
+    console.error(
+      `The pull request doesn't say what the repair cost:${quoteError(error)}`,
+    );
+  }
+}
+
 /** GitHub doesn't close a pull request's issue when a workflow's token merges it. */
 function finishUpgrade(repo: Repo) {
   repo.startRelease();
@@ -83,7 +96,7 @@ function reportAndRepair(
     repo,
     `${describeFailure(upgrades, reason)}\n\nAn AI agent is trying to repair it.\n\n${markRepairTried(upgrades)}`,
   );
-  const { reasonNotMerged, changedTests } = repairUpgrade(
+  const { reasonNotMerged, changedTests, mergedRepair } = repairUpgrade(
     repo,
     agent,
     upgrades,
@@ -94,6 +107,7 @@ function reportAndRepair(
     return "failed";
   }
   finishUpgrade(repo);
+  if (mergedRepair) tryToPostCost(repo, mergedRepair);
   if (changedTests) repo.notifyOwnerOnPullRequest(changedTests);
   return "repaired";
 }
