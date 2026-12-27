@@ -1,0 +1,238 @@
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { changesCode, listMergeCommands, type ToolCall } from "./changes.ts";
+
+export interface TokenUsage {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_creation?: { ephemeral_1h_input_tokens?: number } | null;
+  speed?: string | null;
+  inference_geo?: string | null;
+}
+
+export interface ModelCall {
+  id: string;
+  /** In milliseconds, as Date.now() counts them. */
+  at: number;
+  model: string;
+  usage: TokenUsage;
+}
+
+/** Everything an agent does after one message, until it stops. */
+export interface AgentResponse {
+  startedAt: number;
+  changesCode: boolean;
+  calls: ModelCall[];
+}
+
+export interface MergeCommand {
+  at: number;
+  command: string;
+  /** A guess when the command went on in the background, or asked GitHub to merge later. */
+  endedAt: number;
+}
+
+export interface Session {
+  responses: AgentResponse[];
+  mergeCommands: MergeCommand[];
+  /** Everything that was said and done, to look up whether a pull request came up. */
+  text: string;
+}
+
+interface TranscriptLine {
+  type: string;
+  timestamp: string;
+  promptId?: string;
+  isCompactSummary?: boolean;
+  message?: {
+    id: string;
+    model: string;
+    usage?: TokenUsage;
+    content: string | ({ type: string; tool_use_id?: string } & ToolCall)[];
+  };
+  toolUseResult?: { backgroundTaskId?: string } | string;
+  attachment?: {
+    type: string;
+    came?: { requestId?: string; usage?: TokenUsage };
+  };
+}
+
+interface Subagent {
+  toolUseId?: string;
+  lines: TranscriptLine[];
+}
+
+/** Claude Code's own entries for errors and interruptions, which cost nothing. */
+const NO_MODEL = "<synthetic>";
+const LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS = 60 * 60_000;
+const MERGES_LATER = /\s--auto\b/;
+
+/** The other types include raw copies of the same messages, without a time. */
+const TYPES_WITH_WORK = ["user", "assistant", "attachment"];
+
+/** Claude Code may still be writing the last line. */
+function parseLines(text: string): TranscriptLine[] {
+  const complete = text.slice(0, text.lastIndexOf("\n") + 1);
+  return complete
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line): TranscriptLine => JSON.parse(line))
+    .filter(
+      ({ type, timestamp }) => TYPES_WITH_WORK.includes(type) && timestamp,
+    );
+}
+
+function listToolCalls({ message }: TranscriptLine): ToolCall[] {
+  if (!message || typeof message.content === "string") return [];
+  return message.content.filter(({ type }) => type === "tool_use");
+}
+
+class SessionReader {
+  readonly #responses: AgentResponse[] = [];
+  readonly #mergeCommands: MergeCommand[] = [];
+  readonly #mergeCommandOfTool = new Map<string, MergeCommand>();
+  readonly #callIds = new Set<string>();
+  readonly #responseOfTool = new Map<string, AgentResponse>();
+  #lastModel = NO_MODEL;
+
+  readMainAgent(lines: TranscriptLine[]): void {
+    let promptId: string | undefined;
+    let response: AgentResponse | undefined;
+    for (const line of lines) {
+      const startsResponse =
+        line.type === "user" &&
+        line.promptId !== undefined &&
+        line.promptId !== promptId &&
+        !line.isCompactSummary;
+      if (startsResponse || !response) {
+        promptId = line.promptId ?? promptId;
+        response = {
+          startedAt: Date.parse(line.timestamp),
+          changesCode: false,
+          calls: [],
+        };
+        this.#responses.push(response);
+      }
+      this.#readLine(line, response);
+    }
+  }
+
+  /** A subagent's work belongs to the response that started it, even when it finishes later. */
+  readSubagents(subagents: Subagent[]): void {
+    let waiting = subagents;
+    while (waiting.length > 0) {
+      const ready = waiting.filter(({ toolUseId = "" }) =>
+        this.#responseOfTool.has(toolUseId),
+      );
+      if (ready.length === 0) break;
+      for (const { toolUseId = "", lines } of ready) {
+        const response = this.#responseOfTool.get(toolUseId);
+        if (response) for (const line of lines) this.#readLine(line, response);
+      }
+      waiting = waiting.filter((subagent) => !ready.includes(subagent));
+    }
+    for (const { lines } of waiting) {
+      for (const line of lines) this.#readLineByTime(line);
+    }
+  }
+
+  /** Summarizing a long conversation is logged without the model that did it. */
+  readSideCalls(lines: TranscriptLine[]): void {
+    for (const line of lines) this.#readLineByTime(line);
+  }
+
+  getSession(text: string): Session {
+    return {
+      responses: this.#responses,
+      mergeCommands: this.#mergeCommands,
+      text,
+    };
+  }
+
+  #readLineByTime(line: TranscriptLine): void {
+    const at = Date.parse(line.timestamp);
+    const response = this.#responses.findLast(
+      ({ startedAt }) => startedAt <= at,
+    );
+    if (response) this.#readLine(line, response);
+  }
+
+  #readLine(line: TranscriptLine, response: AgentResponse): void {
+    const at = Date.parse(line.timestamp);
+    if (line.type === "assistant" && line.message) {
+      const { id, model, usage } = line.message;
+      if (model !== NO_MODEL) this.#lastModel = model;
+      this.#addCall(response, { id, at, model, usage });
+    }
+    const sideCall = line.attachment?.came;
+    if (line.attachment?.type === "model_call" && sideCall?.requestId) {
+      this.#addCall(response, {
+        id: sideCall.requestId,
+        at,
+        model: this.#lastModel,
+        usage: sideCall.usage,
+      });
+    }
+    for (const toolCall of listToolCalls(line)) {
+      this.#responseOfTool.set(toolCall.id ?? "", response);
+      if (changesCode(toolCall)) response.changesCode = true;
+      for (const command of listMergeCommands(toolCall)) {
+        const endedAt = at + LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS;
+        const mergeCommand = { at, command, endedAt };
+        this.#mergeCommands.push(mergeCommand);
+        this.#mergeCommandOfTool.set(toolCall.id ?? "", mergeCommand);
+      }
+    }
+    this.#readEndOfMerge(line, at);
+  }
+
+  #readEndOfMerge({ message, toolUseResult }: TranscriptLine, at: number) {
+    if (!message || typeof message.content === "string") return;
+    const isInBackground =
+      typeof toolUseResult === "object" && toolUseResult.backgroundTaskId;
+    if (isInBackground) return;
+    for (const { type, tool_use_id = "" } of message.content) {
+      const mergeCommand = this.#mergeCommandOfTool.get(tool_use_id);
+      if (type !== "tool_result" || !mergeCommand) continue;
+      if (!MERGES_LATER.test(mergeCommand.command)) mergeCommand.endedAt = at;
+    }
+  }
+
+  /** Claude Code writes one line for each block of a reply, all with the usage of the whole reply. */
+  #addCall(
+    response: AgentResponse,
+    call: Omit<ModelCall, "usage"> & { usage?: TokenUsage },
+  ): void {
+    if (!call.usage || call.model === NO_MODEL) return;
+    if (this.#callIds.has(call.id)) return;
+    this.#callIds.add(call.id);
+    response.calls.push({ ...call, usage: call.usage });
+  }
+}
+
+function readSubagent(transcript: string): Subagent {
+  const description = transcript.replace(/\.jsonl$/, ".meta.json");
+  const { toolUseId } = existsSync(description)
+    ? JSON.parse(readFileSync(description, "utf8"))
+    : {};
+  return { toolUseId, lines: parseLines(readFileSync(transcript, "utf8")) };
+}
+
+export function readSession(transcript: string): Session {
+  const folder = join(transcript.replace(/\.jsonl$/, ""), "subagents");
+  const reader = new SessionReader();
+  const text = readFileSync(transcript, "utf8");
+  reader.readMainAgent(parseLines(text));
+  reader.readSubagents(
+    globSync("**/agent-*.jsonl", { cwd: folder }).map((file) =>
+      readSubagent(join(folder, file)),
+    ),
+  );
+  for (const file of globSync("model-calls/*", { cwd: folder })) {
+    if (!basename(file).includes(".jsonl")) continue;
+    reader.readSideCalls(parseLines(readFileSync(join(folder, file), "utf8")));
+  }
+  return reader.getSession(text);
+}
