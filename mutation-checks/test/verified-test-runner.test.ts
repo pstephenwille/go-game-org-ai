@@ -83,7 +83,7 @@ for (const [ending, result] of Object.entries({
 
     test("survives when the tests pass the second time, because the first time was an accident", async () => {
       const { status } = await runMutant({
-        withMutant: [result, passed],
+        withMutant: [result, passed, passed],
         withoutMutant: passed,
       });
 
@@ -127,5 +127,62 @@ describe("A mutant that no test notices", () => {
       await runMutant({ withMutant: [passed], withoutMutant: passed }),
       passed,
     );
+  });
+});
+
+describe("Confirming that a test catches a mutant", () => {
+  const FAILED_TEST = "discounts a total over 100";
+  const COVERING_TESTS = ["shows a total", FAILED_TEST, "adds the tax"];
+
+  async function listTestsOfEachRun(withMutant: MutantRunResult[]) {
+    const remainingResults = [...withMutant];
+    const testsWithMutant: (string[] | undefined)[] = [];
+    const testRunner: TestRunner = {
+      capabilities: () => ({ reloadEnvironment: true }),
+      dryRun: async () => ({ status: DryRunStatus.Complete, tests: [] }),
+      mutantRun: async ({ activeMutant, testFilter }) => {
+        if (activeMutant.id !== mutantRun.activeMutant.id) return passed;
+        testsWithMutant.push(testFilter);
+        return (
+          remainingResults.shift() ?? assert.fail("ran the mutant too often")
+        );
+      },
+    };
+    const { status } = await new VerifiedTestRunner(testRunner).mutantRun({
+      ...mutantRun,
+      testFilter: COVERING_TESTS,
+    });
+    return { status, testsWithMutant };
+  }
+
+  test("repeats only the test that failed, because the others say nothing about it", async () => {
+    const { status, testsWithMutant } = await listTestsOfEachRun([
+      failedAssertion,
+      failedAssertion,
+    ]);
+
+    assert.equal(status, MutantRunStatus.Killed);
+    assert.deepEqual(testsWithMutant, [COVERING_TESTS, [FAILED_TEST]]);
+  });
+
+  test("repeats every test when that one passes now, because another may still catch the mutant", async () => {
+    const { status, testsWithMutant } = await listTestsOfEachRun([
+      failedAssertion,
+      passed,
+      failedAssertion,
+    ]);
+
+    assert.equal(status, MutantRunStatus.Killed);
+    assert.deepEqual(testsWithMutant, [
+      COVERING_TESTS,
+      [FAILED_TEST],
+      COVERING_TESTS,
+    ]);
+  });
+
+  test("repeats every test when the tests crashed, because no single one failed", async () => {
+    const { testsWithMutant } = await listTestsOfEachRun([crashed, crashed]);
+
+    assert.deepEqual(testsWithMutant, [COVERING_TESTS, COVERING_TESTS]);
   });
 });

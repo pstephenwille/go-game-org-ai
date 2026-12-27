@@ -10,7 +10,7 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 
 - The action installs Stryker and configures it, so a repo only has to use the action. A repo's own Stryker configuration is not read, because it could hide mutants without a reason.
 - Stryker breaks everything that contains a changed line, such as a condition over several lines of which one changed.
-- A slow or stopped database fails tests just as a mutant does. So a mutant counts as caught only if the tests that failed pass again without it, and then the tests fail a second time with it, for whatever reason. This holds for every failure, because Stryker doesn't always say that a test ran out of time. A browser test that waited in vain for an element looks like any other.
+- A slow or stopped database fails tests just as a mutant does. So a mutant counts as caught only if the tests that failed pass again without it, and then the tests fail a second time with it, for whatever reason. The second time, only the test that failed runs. If it passes now, every test runs again, because another may still catch the mutant. This holds for every failure, because Stryker doesn't always say that a test ran out of time. A browser test that waited in vain for an element looks like any other.
 - Tests get at least 30 seconds before they time out, because a slow database can hold them up. Browser tests keep the repo's own limit, because one whose element is gone waits for all of it.
 - A new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
 - Stryker tests a copy of the repo, except where tests run in a browser.
