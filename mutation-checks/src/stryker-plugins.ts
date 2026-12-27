@@ -21,8 +21,13 @@ import {
 } from "@stryker-mutator/api/test-runner";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
 import { containsAnyLine } from "./line-range.ts";
-import { chooseSample, putSampleFirst } from "./mutant-sample.ts";
+import {
+  chooseRepresentativeSample,
+  chooseSample,
+  putSampleFirst,
+} from "./mutant-sample.ts";
 import { SampleFiles } from "./sample-files.ts";
+import type { SampleLimits } from "./sample-limits.ts";
 import { allowSlowTests, type TestTimeouts } from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
 import { isWhitespaceString } from "./whitespace-strings.ts";
@@ -44,11 +49,6 @@ type ChangedLinesByAbsolutePath = Record<string, number[]>;
 export interface ChangedLinesOptions {
   changedLines: ChangedLinesByAbsolutePath;
   searchedFilesLog: string;
-}
-
-export interface SampleLimits {
-  mutants: number;
-  milliseconds: number;
 }
 
 /** Without these, every mutant is tried. */
@@ -122,7 +122,9 @@ class SampleReporter implements Reporter {
     const mutants = mutantPlans
       .map(({ mutant }) => mutant)
       .filter(({ status }) => status !== IGNORED);
-    const mutantIds = chooseSample(mutants, limits.mutants);
+    const mutantIds = limits.isRepresentative
+      ? chooseRepresentativeSample(mutants, limits.mutants)
+      : chooseSample(mutants, limits.mutants);
     putSampleFirst(mutantPlans as MutantTestPlan[], mutantIds);
     new SampleFiles(directory).writeSample({
       mutantIds,

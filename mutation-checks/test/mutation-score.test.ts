@@ -80,6 +80,12 @@ describe("A repo's mutation score", () => {
     );
   });
 
+  test("says so when it is an estimate", () => {
+    const score = { caughtCount: 3, mutantCount: 4, isEstimate: true };
+
+    assert.equal(describeAsBadge(score).message, "about 75%");
+  });
+
   test("is written in the format that shields.io reads", () => {
     assert.deepEqual(describeAsBadge({ caughtCount: 3, mutantCount: 4 }), {
       schemaVersion: 1,

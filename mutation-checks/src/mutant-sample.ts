@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { relative } from "node:path";
+
 export interface Sample {
   mutantIds: string[];
   /** In milliseconds, as Date.now() counts them. */
@@ -7,6 +10,12 @@ export interface Sample {
 interface PlannedMutant {
   id: string;
   fileName: string;
+}
+
+export interface DescribedMutant extends PlannedMutant {
+  mutatorName: string;
+  replacement: string;
+  location: unknown;
 }
 
 function shareEqually(mutantCounts: number[], limit: number): number[] {
@@ -53,6 +62,31 @@ export function chooseSample(
       pickEvenly(mutantsOfFile, shares[file]),
     ),
   ).map(({ id }) => id);
+}
+
+function fingerprint({
+  fileName,
+  mutatorName,
+  replacement,
+  location,
+}: DescribedMutant): string {
+  const identity = [relative("", fileName), mutatorName, replacement, location];
+  return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+}
+
+/**
+ * Every mutant is as likely to be in it as any other. The choice depends only on
+ * the mutant itself, so that the score doesn't move because of a change elsewhere.
+ */
+export function chooseRepresentativeSample(
+  mutants: DescribedMutant[],
+  limit: number,
+): string[] {
+  return mutants
+    .map((mutant) => ({ id: mutant.id, place: fingerprint(mutant) }))
+    .sort((first, second) => (first.place < second.place ? -1 : 1))
+    .slice(0, limit)
+    .map(({ id }) => id);
 }
 
 /** Changes the list itself, because Stryker tries mutants in the order of its own list. */

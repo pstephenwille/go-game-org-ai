@@ -8,13 +8,15 @@ import {
 } from "./cargo-mutants.ts";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
-import { describeScore } from "./describe-result.ts";
+import { describeLeftOut, describeScore } from "./describe-result.ts";
 import { fail } from "./fail.ts";
 import {
   describeAsBadge,
   findCountedSurvivors,
   scoreMutants,
 } from "./mutation-score.ts";
+import { refuseOutsideGitHub } from "./refuse-outside-github.ts";
+import { SCORE_SAMPLE } from "./sample-limits.ts";
 import { loadSettings, type TestedByCommand } from "./settings.ts";
 import { describeSkipMarkers, findSkipMarkers } from "./skip-markers.ts";
 import { listFiles, readSourceFiles } from "./source-files.ts";
@@ -65,15 +67,16 @@ async function testTypeScript(
 ): Promise<TestedCode[]> {
   const everyLine = listEveryLine();
   if (Object.keys(everyLine).length === 0) return [];
-  if (testsRunInBrowser) {
-    fail(
-      "This repo's tests run in a browser, where only a sample of the mutants is tried. A sample gives no score.",
-    );
-  }
+  if (testsRunInBrowser) refuseOutsideGitHub();
   const { testTypeScriptMutants } = await import("./stryker.ts");
-  return [
-    testTypeScriptMutants(everyLine, testsRunInBrowser, earlierResultsFile),
-  ];
+  const { triedCount, survivors, unclear } = testTypeScriptMutants(
+    everyLine,
+    testsRunInBrowser
+      ? { testsRunInBrowser, sample: SCORE_SAMPLE }
+      : { testsRunInBrowser, earlierResultsFile },
+  );
+  if (unclear.length > 0) console.log(describeLeftOut(unclear));
+  return [{ mutantCount: triedCount, survivors }];
 }
 
 const [scoreFile, earlierResultsFile] = process.argv.slice(2);
@@ -103,7 +106,10 @@ const allCode: TestedCode = {
   ),
   survivors: testedCode.flatMap(({ survivors }) => survivors),
 };
-const score = scoreMutants(allCode, settings);
+const score = {
+  ...scoreMutants(allCode, settings),
+  isEstimate: settings.testsRunInBrowser,
+};
 console.log(
   describeScore(score, findCountedSurvivors(allCode.survivors, settings)),
 );

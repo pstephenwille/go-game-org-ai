@@ -43,6 +43,7 @@ describe("A mutant in Stryker's report", () => {
         mutantCount: 1,
         triedCount: 1,
         survivors: [],
+        unclear: [],
       },
     );
   });
@@ -79,7 +80,7 @@ describe("A mutant in Stryker's report", () => {
   test("is left out when Stryker ignored it and no line of it changed", () => {
     assert.deepEqual(
       readTestedMutants(reportMutant("Ignored"), otherLineChanged),
-      { mutantCount: 0, triedCount: 0, survivors: [] },
+      { mutantCount: 0, triedCount: 0, survivors: [], unclear: [] },
     );
   });
 
@@ -91,6 +92,49 @@ describe("A mutant in Stryker's report", () => {
           comparisonChanged,
         ),
       /src\/shop\.ts:2[\s\S]*Ignored: Not on a changed line/,
+    );
+  });
+});
+
+describe("A mutant whose result is unclear, when the report is for a score's sample", () => {
+  const caught = { ...reportMutant("Killed").files["src/shop.ts"].mutants[0] };
+  const unclear = {
+    ...reportMutant("RuntimeError", "The tests fail without the mutant too")
+      .files["src/shop.ts"].mutants[0],
+    id: "unclear",
+  };
+  const reportOf = (mutants: StrykerMutant[]) => ({
+    files: { "src/shop.ts": { source, mutants } },
+  });
+  const forEstimate = { triedIds: undefined, leavesOutUnclear: true };
+
+  test("is left out and named, because an unreliable browser test says nothing about it", () => {
+    const manyCaught = Array(19).fill(caught);
+
+    const tested = readTestedMutants(
+      reportOf([...manyCaught, unclear]),
+      comparisonChanged,
+      forEstimate,
+    );
+
+    assert.equal(tested.triedCount, 19);
+    assert.deepEqual(tested.survivors, []);
+    assert.equal(tested.unclear.length, 1);
+    assert.match(
+      tested.unclear[0],
+      /src\/shop\.ts:2: replace total > 100.*\n.*fail without the mutant too/,
+    );
+  });
+
+  test("stops the run when more than a tenth are unclear, since the rest may not be representative", () => {
+    assert.throws(
+      () =>
+        readTestedMutants(
+          reportOf([caught, unclear]),
+          comparisonChanged,
+          forEstimate,
+        ),
+      /could not tell/,
     );
   });
 });

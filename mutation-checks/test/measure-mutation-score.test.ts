@@ -125,3 +125,48 @@ describe("Measuring the mutation score again after a merge", () => {
     assert.notEqual(repo.readMutationScore().message, "100%");
   });
 });
+
+describe("The mutation score of a repo whose tests run in a browser", () => {
+  const settings = {
+    "mutation-testing.json": '{ "testsRunInBrowser": true }',
+  };
+  const onGitHub = { GITHUB_ACTIONS: "true" };
+
+  test("says that it is approximate, because it comes from a sample", () => {
+    const repo = repoWithTwoTestedFiles();
+    repo.write(settings);
+
+    const { passes, output } = repo.measureMutationScore(onGitHub);
+
+    assert.equal(passes, true, output);
+    assert.match(output, /in a sample/);
+    assert.equal(repo.readMutationScore().message, "about 100%");
+  });
+
+  test("tries no more than 300 mutants", () => {
+    const repo = repoWithTwoTestedFiles();
+    const manyNumbers = Array.from(
+      Array(400).keys(),
+      (index) => `export const isOver${index} = true;`,
+    ).join("\n");
+    repo.write({ ...settings, "src/numbers.ts": manyNumbers });
+
+    const { passes, output } = repo.measureMutationScore(onGitHub);
+
+    assert.equal(passes, true, output);
+    assert.match(output, /of 300 mutants in a sample/);
+  });
+
+  test("is refused on a developer's computer, where it could touch uncommitted work", () => {
+    const repo = repoWithTwoTestedFiles();
+    repo.write(settings);
+
+    const { passes, output } = repo.measureMutationScore({
+      GITHUB_ACTIONS: "",
+    });
+
+    assert.equal(passes, false, output);
+    assert.match(output, /only on GitHub/);
+    assert.equal(repo.hasMutationScore(), false);
+  });
+});

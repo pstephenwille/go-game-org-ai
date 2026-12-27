@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { chooseSample, mayTry, putSampleFirst } from "../src/mutant-sample.ts";
+import {
+  chooseRepresentativeSample,
+  chooseSample,
+  mayTry,
+  putSampleFirst,
+} from "../src/mutant-sample.ts";
 
 function mutantsOf(fileName: string, count: number) {
   return Array.from({ length: count }, (_item, index) => ({
@@ -75,6 +80,57 @@ describe("The sample of a pull request's mutants", () => {
     const mutants = [...mutantsOf("shop.ts", 50), ...mutantsOf("cart.ts", 50)];
 
     assert.deepEqual(chooseSample(mutants, 9), chooseSample(mutants, 9));
+  });
+});
+
+describe("The sample that estimates a mutation score", () => {
+  function describedMutantsOf(fileName: string, count: number, firstLine = 1) {
+    return Array.from({ length: count }, (_item, index) => ({
+      id: `${fileName}-${index + 1}`,
+      fileName,
+      mutatorName: "BooleanLiteral",
+      replacement: "false",
+      location: {
+        start: { line: firstLine + index, column: 0 },
+        end: { line: firstLine + index, column: 4 },
+      },
+    }));
+  }
+
+  test("has the size that was asked for, or every mutant if there are fewer", () => {
+    const mutants = describedMutantsOf("shop.ts", 100);
+
+    assert.equal(chooseRepresentativeSample(mutants, 30).length, 30);
+    assert.equal(chooseRepresentativeSample(mutants, 200).length, 100);
+  });
+
+  test("gives a large file more mutants than a small one, as in the whole repo", () => {
+    const sample = chooseRepresentativeSample(
+      [
+        ...describedMutantsOf("shop.ts", 900),
+        ...describedMutantsOf("cart.ts", 100),
+      ],
+      300,
+    );
+
+    const fromSmallFile = countIn(sample, "cart.ts");
+    assert.ok(fromSmallFile > 15 && fromSmallFile < 45, `${fromSmallFile}`);
+  });
+
+  test("keeps its mutants of a file that didn't change when another file does", () => {
+    const unchanged = describedMutantsOf("shop.ts", 100);
+    const choose = (firstLine: number) =>
+      chooseRepresentativeSample(
+        [...describedMutantsOf("cart.ts", 100, firstLine), ...unchanged],
+        100,
+      ).filter((id) => id.startsWith("shop.ts-"));
+
+    const before = choose(1);
+    const after = choose(500);
+    const [fewer, more] =
+      before.length < after.length ? [before, after] : [after, before];
+
+    assert.deepEqual(more.slice(0, fewer.length), fewer);
   });
 });
 

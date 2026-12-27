@@ -21,6 +21,15 @@ export interface StrykerReport {
 
 export interface TestedMutants extends TestedCode {
   triedCount: number;
+  /** Describes each mutant that was left out, because its result says nothing about the tests. */
+  unclear: string[];
+}
+
+interface ReadingOptions {
+  /** Without it, Stryker tried every mutant. */
+  triedIds?: string[];
+  /** Otherwise an unclear result is an error. */
+  leavesOutUnclear?: boolean;
 }
 
 interface SpecialCode {
@@ -35,6 +44,8 @@ interface TestedMutant {
   survivor: Survivor;
 }
 
+/** With more, something is wrong with the tests, and the other mutants may not stand for all. */
+const LARGEST_UNCLEAR_SHARE = 0.1;
 const IGNORED = "Ignored";
 const CAUGHT = "Killed";
 /** A mutant that takes too long may only have met a slow database, so it doesn't count as caught. */
@@ -125,36 +136,45 @@ function listTestedMutants(
   });
 }
 
-function requireConclusiveResults(mutants: TestedMutant[]): void {
-  const unproven = mutants.filter(
-    ({ status }) => status !== CAUGHT && !NOT_CAUGHT.includes(status),
-  );
-  if (unproven.length === 0) return;
-  const list = unproven.map(
-    ({ survivor, status, statusReason }) =>
-      `- ${survivor.file}:${survivor.lineNumber}: ${survivor.mutation}\n    ${status}: ${statusReason?.split("\n")[0]}`,
-  );
-  throw new Error(
-    `Stryker could not tell whether the tests catch these mutants:\n${list.join("\n")}`,
-  );
+function isClear({ status }: TestedMutant): boolean {
+  return status === CAUGHT || NOT_CAUGHT.includes(status);
 }
 
-/** Without `triedIds`, Stryker tried every mutant. */
+function describeUnclear({
+  survivor,
+  status,
+  statusReason,
+}: TestedMutant): string {
+  return `- ${survivor.file}:${survivor.lineNumber}: ${survivor.mutation}\n    ${status}: ${statusReason?.split("\n")[0]}`;
+}
+
 export function readTestedMutants(
   report: StrykerReport,
   changedLines: ChangedLinesByRepoPath,
-  triedIds?: string[],
+  { triedIds, leavesOutUnclear = false }: ReadingOptions = {},
 ): TestedMutants {
   const mutants = listTestedMutants(report, changedLines);
   const tried = triedIds
     ? mutants.filter(({ id }) => triedIds.includes(id))
     : mutants;
-  requireConclusiveResults(tried);
+  const clear = tried.filter(isClear);
+  const unclear = tried
+    .filter((mutant) => !isClear(mutant))
+    .map(describeUnclear);
+  const mostUnclear = leavesOutUnclear
+    ? tried.length * LARGEST_UNCLEAR_SHARE
+    : 0;
+  if (unclear.length > mostUnclear) {
+    throw new Error(
+      `Stryker could not tell whether the tests catch these mutants:\n${unclear.join("\n")}`,
+    );
+  }
   return {
     mutantCount: mutants.length,
-    triedCount: tried.length,
-    survivors: tried
+    triedCount: clear.length,
+    survivors: clear
       .filter(({ status }) => NOT_CAUGHT.includes(status))
       .map(({ survivor }) => survivor),
+    unclear,
   };
 }

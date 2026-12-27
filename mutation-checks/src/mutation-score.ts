@@ -6,6 +6,8 @@ import type { Survivor, TestedCode } from "./survivor.ts";
 export interface MutationScore {
   caughtCount: number;
   mutantCount: number;
+  /** Whether it comes from a sample of the mutants. */
+  isEstimate?: boolean;
 }
 
 /** What shields.io reads to draw a badge. */
@@ -42,11 +44,12 @@ export function scoreMutants(
 export function describeAsBadge({
   caughtCount,
   mutantCount,
+  isEstimate = false,
 }: MutationScore): Badge {
   const percentage = Math.floor((100 * caughtCount) / mutantCount);
   return {
     schemaVersion: 1,
     label: "mutation score",
-    message: `${percentage}%`,
+    message: isEstimate ? `about ${percentage}%` : `${percentage}%`,
   };
 }

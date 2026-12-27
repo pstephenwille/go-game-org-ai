@@ -16,6 +16,8 @@ import {
 import { findUnexplained } from "./exceptions.ts";
 import { fail } from "./fail.ts";
 import { matchPattern } from "./git.ts";
+import { refuseOutsideGitHub } from "./refuse-outside-github.ts";
+import { PULL_REQUEST_SAMPLE } from "./sample-limits.ts";
 import { loadSettings, type TestedByCommand } from "./settings.ts";
 import { describeSkipMarkers, findSkipMarkers } from "./skip-markers.ts";
 import { readSourceFiles } from "./source-files.ts";
@@ -59,13 +61,12 @@ async function checkTypeScript(
 ): Promise<Survivor[]> {
   const changedLines = findChangedLines(baseBranch, SCRIPT_SOURCES);
   if (Object.keys(changedLines).length === 0) return [];
-  if (testsRunInBrowser && process.env.GITHUB_ACTIONS !== "true") {
-    fail(
-      "This repo's mutation check runs only on GitHub, because it breaks the changed files in place. Push the branch and open a pull request to run it.",
-    );
-  }
+  if (testsRunInBrowser) refuseOutsideGitHub();
   const { testTypeScriptMutants } = await import("./stryker.ts");
-  const testedMutants = testTypeScriptMutants(changedLines, testsRunInBrowser);
+  const testedMutants = testTypeScriptMutants(changedLines, {
+    testsRunInBrowser,
+    sample: testsRunInBrowser ? PULL_REQUEST_SAMPLE : undefined,
+  });
   console.log(describeTried(testedMutants));
   return testedMutants.survivors;
 }

@@ -46,11 +46,16 @@ function listSurvivors(survivors: Survivor[]): string {
     .join("\n");
 }
 
+export function describeLeftOut(unclear: string[]): string {
+  return `Left out of the score, because their results are unclear:\n${unclear.join("\n")}`;
+}
+
 export function describeScore(
-  { caughtCount, mutantCount }: MutationScore,
+  { caughtCount, mutantCount, isEstimate = false }: MutationScore,
   missed: Survivor[],
 ): string {
-  const score = `The tests catch ${caughtCount} of ${mutantCount} mutants.`;
+  const where = isEstimate ? " in a sample" : "";
+  const score = `The tests catch ${caughtCount} of ${mutantCount} mutants${where}.`;
   return missed.length === 0
     ? score
     : `${score} They miss:\n${listSurvivors(missed)}`;

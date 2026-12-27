@@ -82,11 +82,12 @@ export class SampleRepo {
     );
   }
 
-  measureMutationScore(): CheckResult {
-    return this.#runCheck("measure-mutation-score-cli.ts", [
-      this.#scoreFile,
-      join(this.#resultsDirectory, "earlier-results.json"),
-    ]);
+  measureMutationScore(environment: NodeJS.ProcessEnv = {}): CheckResult {
+    return this.#runCheck(
+      "measure-mutation-score-cli.ts",
+      [this.#scoreFile, join(this.#resultsDirectory, "earlier-results.json")],
+      environment,
+    );
   }
 
   hasMutationScore(): boolean {
