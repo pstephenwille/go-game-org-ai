@@ -67,7 +67,15 @@ function priceCall({ model, usage }) {
 // src/describe-cost.ts
 var SMALLEST_SHOWN_DOLLARS = 0.01;
 function describeDollars(dollars) {
-  return dollars < SMALLEST_SHOWN_DOLLARS ? `less than $${SMALLEST_SHOWN_DOLLARS}` : `about $${dollars.toFixed(2)}`;
+  if (dollars === 0) return "$0";
+  return dollars < SMALLEST_SHOWN_DOLLARS ? `less than $${SMALLEST_SHOWN_DOLLARS}` : `$${dollars.toFixed(2)}`;
+}
+function describeTotal(dollars) {
+  const total = describeDollars(dollars);
+  return dollars < SMALLEST_SHOWN_DOLLARS ? total : `about ${total}`;
+}
+function sumPrices(calls) {
+  return calls.reduce((sum, call) => sum + (priceCall(call) ?? 0), 0);
 }
 function addTokens(calls) {
   const total = {
@@ -94,18 +102,17 @@ function describeModel(model, calls) {
   return `| ${[model, ...cells].join(" | ")} |`;
 }
 var COUNTED_BEFORE = "Agent cost: counted with the pull request that the agent merged just before this one.";
-function describeCost(calls) {
+function describeCost(calls, mutationFixes) {
   const callsByModel = Map.groupBy(calls, ({ model }) => model);
-  const total = calls.reduce((sum, call) => sum + (priceCall(call) ?? 0), 0);
   const unpriced = [...callsByModel].filter(([, [call]]) => priceCall(call) === void 0).map(([model]) => model);
   const missing = unpriced.length > 0 ? ` The cost leaves out ${unpriced.join(" and ")}, whose price isn't known here.` : "";
-  return `Agent cost: ${describeDollars(total)}
+  return `Agent cost: ${describeTotal(sumPrices(calls))}, including ${describeDollars(sumPrices(mutationFixes))} for mutation fixes
 
 | Model | Input tokens | Cache writes | Cache reads | Output tokens |
 |---|--:|--:|--:|--:|
 ${[...callsByModel].map(([model, modelCalls]) => describeModel(model, modelCalls)).join("\n")}
 
-This is an estimate from the tokens in Claude Code's transcripts, at the API's list prices of ${PRICES_READ_ON}.${missing} It covers the work from the go-ahead to the merge, including subagents, and leaves out planning.`;
+This is an estimate from the tokens in Claude Code's transcripts, at the API's list prices of ${PRICES_READ_ON}.${missing} It covers the work from the go-ahead to the merge, including subagents, and leaves out planning. Mutation fixes are the work from a mutation check that finds survivors until the check passes.`;
 }
 
 // src/github.ts
@@ -231,6 +238,42 @@ async function withLock(directory2, run) {
   }
 }
 
+// src/mutation-fixes.ts
+var SURVIVORS = [
+  /No test fails when these changes are made to the lines this branch changed:/g,
+  /The tests ran out of time when these changes were made to the lines this branch changed/g,
+  /Add a test that fails for each one\. Take what it expects from the spec/g
+];
+var PASSED = [
+  /The tests catch every mutant (?:that was tried )?of the lines this branch changed/g,
+  /mutants of the lines this branch changed, which are allowed:/g,
+  /No source changed since /g,
+  /\bchanged-mutants\b(?:\W|conclusion|state|bucket)+(?:pass|success)\b/gi
+];
+var SOURCE_CODE_OF_THE_CHECK = "${";
+function findLastIndex(text2, patterns) {
+  return Math.max(
+    -1,
+    ...patterns.flatMap(
+      (pattern) => [...text2.matchAll(pattern)].map(({ index }) => index)
+    )
+  );
+}
+function readCheckOutcome(output) {
+  if (output.includes(SOURCE_CODE_OF_THE_CHECK)) return void 0;
+  const lastSurvivors = findLastIndex(output, SURVIVORS);
+  const lastPass = findLastIndex(output, PASSED);
+  if (lastSurvivors === lastPass) return void 0;
+  return lastSurvivors > lastPass ? "survivors" : "passed";
+}
+function isFixingMutants(at, checks, mergeTimes) {
+  const lastCheck = checks.findLast((check) => check.at < at);
+  if (lastCheck?.outcome !== "survivors") return false;
+  return !mergeTimes.some(
+    (mergedAt) => lastCheck.at <= mergedAt && mergedAt < at
+  );
+}
+
 // src/session.ts
 import { existsSync as existsSync2, globSync, readFileSync as readFileSync2 } from "node:fs";
 import { basename, join as join2 } from "node:path";
@@ -292,9 +335,13 @@ function listToolCalls({ message }) {
   if (!message || typeof message.content === "string") return [];
   return message.content.filter(({ type }) => type === "tool_use");
 }
+function readText({ content = "" }) {
+  return typeof content === "string" ? content : content.map(({ text: text2 = "" }) => text2).join("\n");
+}
 var SessionReader = class {
   #responses = [];
   #mergeCommands = [];
+  #mutationChecks = [];
   #mergeCommandOfTool = /* @__PURE__ */ new Map();
   #callIds = /* @__PURE__ */ new Set();
   #responseOfTool = /* @__PURE__ */ new Map();
@@ -342,6 +389,9 @@ var SessionReader = class {
     return {
       responses: this.#responses,
       mergeCommands: this.#mergeCommands,
+      mutationChecks: this.#mutationChecks.toSorted(
+        (one, other) => one.at - other.at
+      ),
       text: text2
     };
   }
@@ -379,6 +429,15 @@ var SessionReader = class {
       }
     }
     this.#readEndOfMerge(line, at);
+    this.#readMutationChecks(line, at);
+  }
+  #readMutationChecks({ message }, at) {
+    if (!message || typeof message.content === "string") return;
+    for (const block of message.content) {
+      if (block.type !== "tool_result") continue;
+      const outcome = readCheckOutcome(readText(block));
+      if (outcome) this.#mutationChecks.push({ at, outcome });
+    }
   }
   #readEndOfMerge({ message, toolUseResult }, at) {
     if (!message || typeof message.content === "string") return;
@@ -455,9 +514,9 @@ function postCosts(transcript, directory2) {
   const session = readSession(transcript);
   const startOfResponse = session.responses.at(-1)?.startedAt ?? Date.now();
   const ledger = new Ledger(directory2, startOfResponse);
-  const merges = findMergesOf(session).filter(
-    (merge) => !ledger.hasCounted(merge)
-  );
+  const allMerges = findMergesOf(session);
+  const mergeTimes = allMerges.map(({ mergedAt }) => mergedAt);
+  const merges = allMerges.filter((merge) => !ledger.hasCounted(merge));
   const callsOfMerges = splitBetweenMerges(
     session.responses,
     merges,
@@ -465,11 +524,14 @@ function postCosts(transcript, directory2) {
   );
   merges.forEach((merge, index) => {
     const calls = callsOfMerges[index];
+    const mutationFixes = calls.filter(
+      ({ at }) => isFixingMutants(at, session.mutationChecks, mergeTimes)
+    );
     const isNew = merge.mergedAt >= ledger.startedAt;
     if (isNew && isInCodeRepo(merge)) {
       postComment(
         merge,
-        calls.length > 0 ? describeCost(calls) : COUNTED_BEFORE
+        calls.length > 0 ? describeCost(calls, mutationFixes) : COUNTED_BEFORE
       );
     }
     ledger.record(merge, calls);

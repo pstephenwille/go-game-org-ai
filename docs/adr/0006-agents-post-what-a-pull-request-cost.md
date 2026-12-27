@@ -11,6 +11,14 @@ After an agent merges a pull request in the engine, Players, Gameplay, the websi
 - A merge in `go-game-domain` or `go-game-org-ai` also ends a piece of work, but gets no comment. Otherwise the next code repo would seem to have cost that work as well.
 - A pull request that GitHub's own bot merges, such as an automatic upgrade, isn't an agent's merge.
 
+## Mutation fixes
+
+The comment also says how much of the cost went to **mutation fixes**: the work from a mutation check that finds survivors until the check passes (ADR 0004). It is part of the total, and $0 when no check found any.
+
+- It starts when the agent sees the list of survivors, in the check's own output or in GitHub's log. A failed `changed-mutants` job alone doesn't start it, because the job can fail for other reasons.
+- It ends when the agent sees that the check passed, locally or on GitHub, or else at the merge.
+- The Rust and TypeScript checks print the same text, so both are read the same way. **Changing the wording in `mutation-checks/src/describe-result.ts` means changing `agent-costs/src/mutation-fixes.ts` too.**
+
 ## How it works
 
 - A Stop hook runs after each response, in a process of its own, so no response waits for it. It does nothing in a session without a `gh pr merge` command.
@@ -29,5 +37,6 @@ After an agent merges a pull request in the engine, Players, Gameplay, the websi
 
 - The figures are estimates. Whether a command changed files is judged from its text, so a response can land on the wrong side.
 - Claude Code's transcript format isn't a public contract, so an update can break this. Before the release, a dry run over the transcripts of past sessions found 311 of 327 merged pull requests. Of the missing ones that were traced, one was merged by GitHub's bot, and no transcript shows a merge command for the rest.
+- When a session works on two pull requests at once, all its work during a fix counts as fixing.
 - A clone counts only once it has version 0.5.0 of the plugin or later.
 - A merge that finishes more than an hour after its command started in the background isn't noticed.

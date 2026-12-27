@@ -150,7 +150,7 @@ describe("After an agent merges a pull request in a code repo", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $1.00",
+      "go-game-engine/pull/7 Agent cost: about $1.00, including $0 for mutation fixes",
     ]);
   });
 
@@ -173,7 +173,7 @@ describe("After an agent merges a pull request in a code repo", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $0.50",
+      "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
     ]);
   });
 
@@ -192,8 +192,8 @@ describe("After an agent merges a pull request in a code repo", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $0.50",
-      "go-game-engine/pull/8 Agent cost: about $1.00",
+      "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
+      "go-game-engine/pull/8 Agent cost: about $1.00, including $0 for mutation fixes",
     ]);
   });
 
@@ -212,7 +212,43 @@ describe("After an agent merges a pull request in a code repo", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $1.00",
+      "go-game-engine/pull/7 Agent cost: about $1.00, including $0 for mutation fixes",
+    ]);
+  });
+});
+
+describe("The cost of a pull request says how much of it went to mutation fixes", () => {
+  const survivors =
+    "No test fails when these changes are made to the lines this branch changed:\n- src/scoring.rs:12: replace > with >=";
+  const passed =
+    "The tests catch every mutant that was tried of the lines this branch changed.";
+
+  test("from the check that found survivors until it passed", () => {
+    const session = new FakeSession()
+      .respond(1, "git commit -m work")
+      .add(resultLine("check-1", at(2), survivors))
+      .respond(3, "git commit -m fix")
+      .add(resultLine("check-2", at(4), passed))
+      .merge(5, `${ENGINE}7`)
+      .stop();
+
+    assert.deepEqual(session.listCosts(), [
+      "go-game-engine/pull/7 Agent cost: about $1.50, including $0.50 for mutation fixes",
+    ]);
+  });
+
+  test("and leaves the fixes of one pull request out of the next", () => {
+    const session = new FakeSession()
+      .add(userLine("prompt-1", at(1)))
+      .add(resultLine("check-1", at(2), survivors))
+      .merge(5, `${ENGINE}7`)
+      .stop()
+      .merge(10, `${ENGINE}8`)
+      .stop();
+
+    assert.deepEqual(session.listCosts(), [
+      "go-game-engine/pull/7 Agent cost: about $0.50, including $0.50 for mutation fixes",
+      "go-game-engine/pull/8 Agent cost: about $0.50, including $0 for mutation fixes",
     ]);
   });
 });
@@ -245,7 +281,7 @@ describe("The cost of a pull request also covers", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $1.00",
+      "go-game-engine/pull/7 Agent cost: about $1.00, including $0 for mutation fixes",
     ]);
     assert.match(session.listComments()[0].body, /claude-haiku-4-5/);
   });
@@ -268,7 +304,7 @@ describe("The cost of a pull request also covers", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $1.00",
+      "go-game-engine/pull/7 Agent cost: about $1.00, including $0 for mutation fixes",
     ]);
   });
 });
@@ -291,7 +327,7 @@ test("Claude Code's raw copy of a merge's result doesn't hide the merge", () => 
     .stop();
 
   assert.deepEqual(session.listCosts(), [
-    "go-game-engine/pull/7 Agent cost: about $0.50",
+    "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
   ]);
 });
 
@@ -313,7 +349,7 @@ test("Of two pull requests merged with no work in between, the second says that 
     .stop();
 
   assert.deepEqual(session.listCosts(), [
-    "go-game-engine/pull/7 Agent cost: about $0.50",
+    "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
     "go-game-engine/pull/8 Agent cost: counted with the pull request that the agent merged just before this one.",
   ]);
 });
@@ -326,7 +362,7 @@ describe("No comment is posted", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/7 Agent cost: about $0.50",
+      "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
     ]);
   });
 
@@ -376,7 +412,7 @@ describe("No comment is posted", () => {
       .stop();
 
     assert.deepEqual(session.listCosts(), [
-      "go-game-engine/pull/8 Agent cost: about $0.50",
+      "go-game-engine/pull/8 Agent cost: about $0.50, including $0 for mutation fixes",
     ]);
   });
 });

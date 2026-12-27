@@ -5,9 +5,19 @@ import type { ModelCall } from "./session.ts";
 const SMALLEST_SHOWN_DOLLARS = 0.01;
 
 function describeDollars(dollars: number): string {
+  if (dollars === 0) return "$0";
   return dollars < SMALLEST_SHOWN_DOLLARS
     ? `less than $${SMALLEST_SHOWN_DOLLARS}`
-    : `about $${dollars.toFixed(2)}`;
+    : `$${dollars.toFixed(2)}`;
+}
+
+function describeTotal(dollars: number): string {
+  const total = describeDollars(dollars);
+  return dollars < SMALLEST_SHOWN_DOLLARS ? total : `about ${total}`;
+}
+
+function sumPrices(calls: ModelCall[]): number {
+  return calls.reduce((sum, call) => sum + (priceCall(call) ?? 0), 0);
 }
 
 function addTokens(calls: ModelCall[]): TokenCounts {
@@ -42,9 +52,11 @@ export const COUNTED_BEFORE =
   "Agent cost: counted with the pull request that the agent merged just before this one.";
 
 /** Holds only costs and token counts, because the pull requests are public and the conversation isn't. */
-export function describeCost(calls: ModelCall[]): string {
+export function describeCost(
+  calls: ModelCall[],
+  mutationFixes: ModelCall[],
+): string {
   const callsByModel = Map.groupBy(calls, ({ model }) => model);
-  const total = calls.reduce((sum, call) => sum + (priceCall(call) ?? 0), 0);
   const unpriced = [...callsByModel]
     .filter(([, [call]]) => priceCall(call) === undefined)
     .map(([model]) => model);
@@ -52,11 +64,11 @@ export function describeCost(calls: ModelCall[]): string {
     unpriced.length > 0
       ? ` The cost leaves out ${unpriced.join(" and ")}, whose price isn't known here.`
       : "";
-  return `Agent cost: ${describeDollars(total)}
+  return `Agent cost: ${describeTotal(sumPrices(calls))}, including ${describeDollars(sumPrices(mutationFixes))} for mutation fixes
 
 | Model | Input tokens | Cache writes | Cache reads | Output tokens |
 |---|--:|--:|--:|--:|
 ${[...callsByModel].map(([model, modelCalls]) => describeModel(model, modelCalls)).join("\n")}
 
-This is an estimate from the tokens in Claude Code's transcripts, at the API's list prices of ${PRICES_READ_ON}.${missing} It covers the work from the go-ahead to the merge, including subagents, and leaves out planning.`;
+This is an estimate from the tokens in Claude Code's transcripts, at the API's list prices of ${PRICES_READ_ON}.${missing} It covers the work from the go-ahead to the merge, including subagents, and leaves out planning. Mutation fixes are the work from a mutation check that finds survivors until the check passes.`;
 }

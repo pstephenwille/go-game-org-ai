@@ -4,6 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { COUNTED_BEFORE, describeCost } from "./describe-cost.ts";
 import { findMergesOf, isInCodeRepo, postComment } from "./github.ts";
 import { Ledger, withLock } from "./ledger.ts";
+import { isFixingMutants } from "./mutation-fixes.ts";
 import { readSession } from "./session.ts";
 import { splitBetweenMerges } from "./split.ts";
 
@@ -35,9 +36,9 @@ function postCosts(transcript: string, directory: string): void {
   const session = readSession(transcript);
   const startOfResponse = session.responses.at(-1)?.startedAt ?? Date.now();
   const ledger = new Ledger(directory, startOfResponse);
-  const merges = findMergesOf(session).filter(
-    (merge) => !ledger.hasCounted(merge),
-  );
+  const allMerges = findMergesOf(session);
+  const mergeTimes = allMerges.map(({ mergedAt }) => mergedAt);
+  const merges = allMerges.filter((merge) => !ledger.hasCounted(merge));
   const callsOfMerges = splitBetweenMerges(
     session.responses,
     merges,
@@ -45,11 +46,14 @@ function postCosts(transcript: string, directory: string): void {
   );
   merges.forEach((merge, index) => {
     const calls = callsOfMerges[index];
+    const mutationFixes = calls.filter(({ at }) =>
+      isFixingMutants(at, session.mutationChecks, mergeTimes),
+    );
     const isNew = merge.mergedAt >= ledger.startedAt;
     if (isNew && isInCodeRepo(merge)) {
       postComment(
         merge,
-        calls.length > 0 ? describeCost(calls) : COUNTED_BEFORE,
+        calls.length > 0 ? describeCost(calls, mutationFixes) : COUNTED_BEFORE,
       );
     }
     ledger.record(merge, calls);

@@ -1,6 +1,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { changesCode, listMergeCommands, type ToolCall } from "./changes.ts";
+import { type MutationCheck, readCheckOutcome } from "./mutation-fixes.ts";
 
 export interface TokenUsage {
   input_tokens: number;
@@ -37,8 +38,15 @@ export interface MergeCommand {
 export interface Session {
   responses: AgentResponse[];
   mergeCommands: MergeCommand[];
+  /** In the order in which the agents saw them. */
+  mutationChecks: MutationCheck[];
   /** Everything that was said and done, to look up whether a pull request came up. */
   text: string;
+}
+
+interface ToolResult {
+  tool_use_id?: string;
+  content?: string | { text?: string }[];
 }
 
 interface TranscriptLine {
@@ -50,7 +58,7 @@ interface TranscriptLine {
     id: string;
     model: string;
     usage?: TokenUsage;
-    content: string | ({ type: string; tool_use_id?: string } & ToolCall)[];
+    content: string | ({ type: string } & ToolResult & ToolCall)[];
   };
   toolUseResult?: { backgroundTaskId?: string } | string;
   attachment?: {
@@ -89,9 +97,16 @@ function listToolCalls({ message }: TranscriptLine): ToolCall[] {
   return message.content.filter(({ type }) => type === "tool_use");
 }
 
+function readText({ content = "" }: ToolResult): string {
+  return typeof content === "string"
+    ? content
+    : content.map(({ text = "" }) => text).join("\n");
+}
+
 class SessionReader {
   readonly #responses: AgentResponse[] = [];
   readonly #mergeCommands: MergeCommand[] = [];
+  readonly #mutationChecks: MutationCheck[] = [];
   readonly #mergeCommandOfTool = new Map<string, MergeCommand>();
   readonly #callIds = new Set<string>();
   readonly #responseOfTool = new Map<string, AgentResponse>();
@@ -147,6 +162,9 @@ class SessionReader {
     return {
       responses: this.#responses,
       mergeCommands: this.#mergeCommands,
+      mutationChecks: this.#mutationChecks.toSorted(
+        (one, other) => one.at - other.at,
+      ),
       text,
     };
   }
@@ -186,6 +204,16 @@ class SessionReader {
       }
     }
     this.#readEndOfMerge(line, at);
+    this.#readMutationChecks(line, at);
+  }
+
+  #readMutationChecks({ message }: TranscriptLine, at: number): void {
+    if (!message || typeof message.content === "string") return;
+    for (const block of message.content) {
+      if (block.type !== "tool_result") continue;
+      const outcome = readCheckOutcome(readText(block));
+      if (outcome) this.#mutationChecks.push({ at, outcome });
+    }
   }
 
   #readEndOfMerge({ message, toolUseResult }: TranscriptLine, at: number) {

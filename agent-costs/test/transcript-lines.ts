@@ -65,11 +65,13 @@ export function assistantLine({
   };
 }
 
-export function resultLine(toolUseId: string, at: string) {
+export function resultLine(toolUseId: string, at: string, content = "") {
   return {
     type: "user",
     timestamp: at,
-    message: { content: [{ type: "tool_result", tool_use_id: toolUseId }] },
+    message: {
+      content: [{ type: "tool_result", tool_use_id: toolUseId, content }],
+    },
   };
 }
 
