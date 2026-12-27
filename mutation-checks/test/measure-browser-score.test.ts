@@ -126,6 +126,26 @@ describe("The next mutation score of a repo whose tests run in a browser", () =>
     assert.ok(reused > 0 && reused < total, output);
   });
 
+  test("tries a missed mutant again when a new test reaches it", () => {
+    const repo = repoTestedInBrowser();
+    const weakTest = discountTest.replace(
+      "  expect(isDiscounted(100)).toBe(false);\n",
+      "",
+    );
+    repo.write({ "test/discount.test.ts": weakTest });
+    for (const part of ["1/2", "2/2"]) repo.measureBrowserScore("part", part);
+    repo.measureBrowserScore("combine");
+    assert.notEqual(repo.readMutationScore().message, "100%");
+    repo.write({
+      "test/limit.test.ts": discountTest.replace("only a total", "no less"),
+    });
+
+    const { passes, output } = repo.measureBrowserScore("changes");
+
+    assert.equal(passes, true, output);
+    assert.equal(repo.readMutationScore().message, "100%");
+  });
+
   test("tries again the mutants of the files that import an upgraded package, once", () => {
     const repo = repoWithBaseline();
     repo.write({ "package.json": describePackages("2.0.0") });

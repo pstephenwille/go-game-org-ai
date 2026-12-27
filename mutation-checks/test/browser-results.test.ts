@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { combineParts, type PartResults } from "../src/combine-parts.ts";
+import { creditEveryTest } from "../src/earlier-results.ts";
 import {
   findChangedPackages,
   forgetResultsOfImporters,
@@ -125,5 +126,42 @@ describe("After a package upgrade, the earlier results", () => {
 
   test("are kept for a file that imports a package whose name only starts the same", () => {
     assert.equal(countKept('import { play } from "@org/engine-tools";'), 1);
+  });
+});
+
+describe("An earlier result, when a page loads further than last time and a test reaches more code", () => {
+  function creditedMutant(status: string, killedBy: string[]) {
+    const mutant = {
+      id: "1",
+      status,
+      location: LOCATION,
+      coveredBy: ["0"],
+      killedBy,
+    };
+    const results: StrykerReport = {
+      files: { "src/shop.ts": { source: "shop", mutants: [mutant] } },
+      testFiles: {
+        "test/shop.test.ts": {
+          tests: [
+            { id: "0", name: "opens" },
+            { id: "1", name: "closes" },
+          ],
+        },
+      },
+    };
+    creditEveryTest(results);
+    return results.files["src/shop.ts"].mutants[0];
+  }
+
+  test("stands for a missed mutant, because every test that existed then counts as having run", () => {
+    assert.deepEqual(creditedMutant("Survived", []).coveredBy, ["0", "1"]);
+  });
+
+  test("stands for a mutant that crashed the tests, although no single test caught it", () => {
+    assert.deepEqual(creditedMutant("Killed", []).killedBy, ["0", "1"]);
+  });
+
+  test("still depends on the test that caught the mutant, when one did", () => {
+    assert.deepEqual(creditedMutant("Killed", ["1"]).killedBy, ["1"]);
   });
 });
