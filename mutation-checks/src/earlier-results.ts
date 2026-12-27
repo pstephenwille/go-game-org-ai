@@ -14,3 +14,24 @@ export function forgetUnsettledResults(resultsFile: string): void {
   }
   writeFileSync(resultsFile, JSON.stringify(report));
 }
+
+/**
+ * A browser test that ends while a page is still loading reaches more code on
+ * a slower machine. Stryker takes that for new coverage and tries the missed
+ * mutants of that code again, although no code or test changed. So each result
+ * counts as coming from every test that existed, and only a new or edited test
+ * makes Stryker try the mutant again. A mutant that crashed the tests names no
+ * test that caught it, and would otherwise be tried again every time.
+ */
+export function creditEveryTest({
+  files,
+  testFiles = {},
+}: StrykerReport): void {
+  const testIds = Object.values(testFiles).flatMap(({ tests }) =>
+    tests.map(({ id }) => id),
+  );
+  for (const mutant of Object.values(files).flatMap((file) => file.mutants)) {
+    mutant.coveredBy = testIds;
+    if (!mutant.killedBy?.length) mutant.killedBy = testIds;
+  }
+}

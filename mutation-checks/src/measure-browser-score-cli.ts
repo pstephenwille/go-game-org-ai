@@ -8,6 +8,7 @@ import {
 import { join, resolve } from "node:path";
 import { combineParts } from "./combine-parts.ts";
 import { describeUnclear } from "./describe-result.ts";
+import { creditEveryTest } from "./earlier-results.ts";
 import { listEveryLine } from "./every-line.ts";
 import { fail } from "./fail.ts";
 import { readPart } from "./mutant-sample.ts";
@@ -43,17 +44,19 @@ if (!stage || !scoreFile || !resultsDirectory || !partsDirectory) {
 const resultsFile = resolve(resultsDirectory, "results.json");
 const versionsFile = resolve(resultsDirectory, "package-versions.json");
 
-function forgetResultsBeforeUpgrades(): void {
+function prepareEarlierResults(): void {
+  const results: StrykerReport = readJson(resultsFile);
   const changedPackages = findChangedPackages(
     readJson(versionsFile),
     readPackageVersions(),
   );
-  if (changedPackages.length === 0) return;
-  console.log(
-    `These packages changed, so the files that import them are tried again: ${changedPackages.join(", ")}`,
-  );
-  const results: StrykerReport = readJson(resultsFile);
-  forgetResultsOfImporters(results, changedPackages);
+  if (changedPackages.length > 0) {
+    console.log(
+      `These packages changed, so the files that import them are tried again: ${changedPackages.join(", ")}`,
+    );
+    forgetResultsOfImporters(results, changedPackages);
+  }
+  creditEveryTest(results);
   writeJson(resultsFile, results);
 }
 
@@ -69,7 +72,7 @@ function measureChanges(): void {
   if (!existsSync(resultsFile)) {
     fail("There are no earlier results. Measure every part first.");
   }
-  forgetResultsBeforeUpgrades();
+  prepareEarlierResults();
   finish(tryChangesInBrowser(listEveryLine(), resultsFile));
 }
 
