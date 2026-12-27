@@ -5,6 +5,7 @@ import {
   chooseSample,
   mayTry,
   putSampleFirst,
+  readPart,
 } from "../src/mutant-sample.ts";
 
 function mutantsOf(fileName: string, count: number) {
@@ -141,4 +142,16 @@ describe("One part of a repo's mutants, when several machines share them", () =>
       "cart.ts-3",
     ]);
   });
+});
+
+describe("The name of a part", () => {
+  test("says which one it is of how many", () => {
+    assert.deepEqual(readPart("3/10"), { number: 3, count: 10 });
+  });
+
+  for (const name of ["0/10", "11/10", "3", "a/b", "1.5/10"]) {
+    test(`is refused when it is ${name}`, () => {
+      assert.throws(() => readPart(name), /There is no part/);
+    });
+  }
 });

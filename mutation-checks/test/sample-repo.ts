@@ -82,12 +82,29 @@ export class SampleRepo {
     );
   }
 
-  measureMutationScore(part?: string): CheckResult {
+  measureMutationScore(): CheckResult {
     return this.#runCheck("measure-mutation-score-cli.ts", [
       this.#scoreFile,
       join(this.#resultsDirectory, "earlier-results.json"),
-      ...(part ? [part] : []),
     ]);
+  }
+
+  measureBrowserScore(
+    stage: "changes" | "part" | "combine",
+    part?: string,
+    environment: NodeJS.ProcessEnv = { GITHUB_ACTIONS: "true" },
+  ): CheckResult {
+    return this.#runCheck(
+      "measure-browser-score-cli.ts",
+      [
+        stage,
+        this.#scoreFile,
+        this.#resultsDirectory,
+        join(this.#resultsDirectory, "parts"),
+        ...(part ? [part] : []),
+      ],
+      environment,
+    );
   }
 
   hasMutationScore(): boolean {

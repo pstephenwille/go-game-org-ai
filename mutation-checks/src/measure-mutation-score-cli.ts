@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   EVERY_MUTANT,
@@ -6,16 +5,9 @@ import {
   listUnviableMutantsIn,
   testRustMutants,
 } from "./cargo-mutants.ts";
-import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
-import { describeScore } from "./describe-result.ts";
+import { listEveryLine } from "./every-line.ts";
 import { fail } from "./fail.ts";
-import { type Part, readPart } from "./mutant-sample.ts";
-import {
-  describeAsBadge,
-  findCountedSurvivors,
-  scoreMutants,
-} from "./mutation-score.ts";
 import { loadSettings, type TestedByCommand } from "./settings.ts";
 import { describeSkipMarkers, findSkipMarkers } from "./skip-markers.ts";
 import { listFiles, readSourceFiles } from "./source-files.ts";
@@ -25,6 +17,7 @@ import {
   SCRIPT_SOURCES,
 } from "./source-patterns.ts";
 import type { TestedCode } from "./survivor.ts";
+import { writeScore } from "./write-score.ts";
 
 const RUST_SOURCES = inSourceFolder(RUST_FILES);
 const NOTHING: TestedCode = { mutantCount: 0, survivors: [] };
@@ -48,53 +41,29 @@ function testRust(testedByCommand?: TestedByCommand): TestedCode[] {
   ];
 }
 
-function listEveryLine(): ChangedLinesByRepoPath {
-  return Object.fromEntries(
-    listFiles(SCRIPT_SOURCES).map((file) => [
-      file,
-      readFileSync(file, "utf8")
-        .split("\n")
-        .map((_, index) => index + 1),
-    ]),
-  );
-}
-
 /** Loads Stryker only for TypeScript, so a Rust repo doesn't have to install it. */
 async function testTypeScript(
   testsRunInBrowser: boolean,
   earlierResultsFile: string,
-  part?: Part,
 ): Promise<TestedCode[]> {
   const everyLine = listEveryLine();
   if (Object.keys(everyLine).length === 0) return [];
-  if (testsRunInBrowser && !part) {
+  if (testsRunInBrowser) {
     fail(
-      "This repo's tests run in a browser, which takes too long for one machine. Measure it in parts, such as 1/10.",
+      "This repo's tests run in a browser, which takes too long for one machine. Use the measure-browser-mutation-score action.",
     );
   }
   const { testTypeScriptMutants } = await import("./stryker.ts");
-  if (part) {
-    const { triedCount, survivors } = testTypeScriptMutants(
-      everyLine,
-      testsRunInBrowser,
-      undefined,
-      part,
-    );
-    return [{ mutantCount: triedCount, survivors }];
-  }
-  return [
-    testTypeScriptMutants(everyLine, testsRunInBrowser, earlierResultsFile),
-  ];
+  return [testTypeScriptMutants(everyLine, { earlierResultsFile })];
 }
 
-const [scoreFile, earlierResultsFile, partName] = process.argv.slice(2);
+const [scoreFile, earlierResultsFile] = process.argv.slice(2);
 if (!scoreFile || !earlierResultsFile) {
   fail(
-    "Usage: measure-mutation-score-cli.ts <score file> <earlier results file> [part, such as 1/10]",
+    "Usage: measure-mutation-score-cli.ts <score file> <earlier results file>",
   );
 }
 
-const part = partName ? readPart(partName) : undefined;
 const skipMarkers = findSkipMarkers(
   readSourceFiles(RUST_SOURCES, ...SCRIPT_SOURCES),
 );
@@ -106,7 +75,6 @@ const testedCode = [
   ...(await testTypeScript(
     settings.testsRunInBrowser,
     resolve(earlierResultsFile),
-    part,
   )),
 ];
 const allCode: TestedCode = {
@@ -116,10 +84,4 @@ const allCode: TestedCode = {
   ),
   survivors: testedCode.flatMap(({ survivors }) => survivors),
 };
-const score = scoreMutants(allCode, settings);
-console.log(
-  describeScore(score, findCountedSurvivors(allCode.survivors, settings)),
-);
-if (!part) {
-  writeFileSync(scoreFile, `${JSON.stringify(describeAsBadge(score))}\n`);
-}
+writeScore(allCode, settings, scoreFile);

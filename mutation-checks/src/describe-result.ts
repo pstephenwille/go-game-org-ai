@@ -56,6 +56,10 @@ export function describeScore(
     : `${score} They miss:\n${listSurvivors(missed)}`;
 }
 
+export function describeUnclear(unclear: Survivor[]): string {
+  return `Stryker could not tell whether the tests catch ${unclear.length} mutants, so they don't count:\n${listSurvivors(unclear)}`;
+}
+
 function describeMissed(survivors: Survivor[]): string {
   return `No test fails when these changes are made to the lines this branch changed:\n${listSurvivors(survivors)}\n\nAdd a test that fails for each one. Take what it expects from the spec or glossary, not from what the code does now. If a change makes no difference to what the code does, add an exception to ${SETTINGS_FILE}, with its file, line, mutation and reason. If several lines are listed for a change, its line is all of them, separated by \\n. If the code is unfinished, put a block comment above its function with "Unfinished: " and the full URL of its open issue.`;
 }

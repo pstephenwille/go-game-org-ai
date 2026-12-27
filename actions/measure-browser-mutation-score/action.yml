@@ -1,0 +1,94 @@
+name: Measure browser mutation score
+description: Measures the mutation score of a repo whose tests run in a browser. The first time, several machines each measure a part. After that, one machine tries only what changed
+inputs:
+  stage:
+    description: changes, part or combine
+    required: true
+  part:
+    description: For the part stage, which part this machine measures, such as 1/10
+    default: ""
+  every-mutant:
+    description: For the changes stage, whether to ignore the earlier results
+    default: "false"
+outputs:
+  needs-every-part:
+    description: From the changes stage, whether the parts must be measured because there is nothing to start from
+    value: ${{ steps.plan.outputs.needs-every-part }}
+  commit:
+    description: The commit that was checked out, so that every machine measures the same one
+    value: ${{ steps.plan.outputs.commit }}
+runs:
+  using: composite
+  steps:
+    - name: Install Stryker
+      shell: bash
+      run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../../mutation-checks"
+    - name: Identify the version of the mutation checks
+      id: checks
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../../mutation-checks"
+        version="$(cat package-lock.json src/*.ts | sha256sum | cut -d ' ' -f 1)"
+        echo "results=browser-mutation-results-$version" >> "$GITHUB_OUTPUT"
+    - name: Get the results of the last run
+      if: inputs.stage == 'changes' && inputs.every-mutant != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/mutation-results
+        key: ${{ steps.checks.outputs.results }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.checks.outputs.results }}-
+    - name: Decide whether every part must be measured
+      id: plan
+      if: inputs.stage == 'changes'
+      shell: bash
+      run: |
+        needs_every_part=true
+        if [ -f "$RUNNER_TEMP/mutation-results/results.json" ]; then needs_every_part=false; fi
+        {
+          echo "needs-every-part=$needs_every_part"
+          echo "commit=$(git rev-parse HEAD)"
+        } >> "$GITHUB_OUTPUT"
+    - name: Get the results of every part
+      if: inputs.stage == 'combine'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: mutation-part-*
+        merge-multiple: true
+        path: ${{ runner.temp }}/mutation-parts
+    - name: Measure
+      if: steps.plan.outputs.needs-every-part != 'true'
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        PART: ${{ inputs.part }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/mutation-results" "$RUNNER_TEMP/mutation-score"
+        node "$GITHUB_ACTION_PATH/../../mutation-checks/src/measure-browser-score-cli.ts" \
+          "$STAGE" \
+          "$RUNNER_TEMP/mutation-score/mutation-score.json" \
+          "$RUNNER_TEMP/mutation-results" \
+          "$RUNNER_TEMP/mutation-parts" \
+          "$PART"
+    - name: Hand over this part
+      if: inputs.stage == 'part'
+      uses: actions/upload-artifact@v4
+      with:
+        name: mutation-part-${{ strategy.job-index }}
+        path: ${{ runner.temp }}/mutation-parts
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 7
+    - name: Keep the results for the next run
+      if: inputs.stage != 'part' && steps.plan.outputs.needs-every-part != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/mutation-results
+        key: ${{ steps.checks.outputs.results }}-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Hand over the score
+      if: inputs.stage != 'part' && steps.plan.outputs.needs-every-part != 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: mutation-score
+        path: ${{ runner.temp }}/mutation-score/mutation-score.json
+        if-no-files-found: error
+        overwrite: true
