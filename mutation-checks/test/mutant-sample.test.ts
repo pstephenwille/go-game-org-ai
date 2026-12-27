@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { chooseSample, mayTry, putSampleFirst } from "../src/mutant-sample.ts";
+import {
+  choosePart,
+  chooseSample,
+  mayTry,
+  putSampleFirst,
+  readPart,
+} from "../src/mutant-sample.ts";
 
 function mutantsOf(fileName: string, count: number) {
   return Array.from({ length: count }, (_item, index) => ({
@@ -105,4 +111,47 @@ describe("A mutant of a pull request whose tests are slow", () => {
   test("is not tried once the time is up", () => {
     assert.equal(mayTry("shop.ts-1", sample, 5000), false);
   });
+});
+
+describe("One part of a repo's mutants, when several machines share them", () => {
+  const mutants = [...mutantsOf("shop.ts", 7), ...mutantsOf("cart.ts", 4)];
+  const partCount = 3;
+  const parts = [1, 2, 3].map((number) =>
+    choosePart(mutants, { number, count: partCount }),
+  );
+
+  test("holds no mutant of another part, and together the parts hold them all", () => {
+    assert.deepEqual(
+      parts.flat().toSorted(),
+      mutants.map(({ id }) => id).toSorted(),
+    );
+  });
+
+  test("is as large as the others, give or take one mutant", () => {
+    assert.deepEqual(
+      parts.map(({ length }) => length),
+      [4, 4, 3],
+    );
+  });
+
+  test("takes mutants from the whole of the source, not from one place", () => {
+    assert.deepEqual(parts[0], [
+      "shop.ts-1",
+      "shop.ts-4",
+      "shop.ts-7",
+      "cart.ts-3",
+    ]);
+  });
+});
+
+describe("The name of a part", () => {
+  test("says which one it is of how many", () => {
+    assert.deepEqual(readPart("3/10"), { number: 3, count: 10 });
+  });
+
+  for (const name of ["0/10", "11/10", "3", "a/b", "1.5/10"]) {
+    test(`is refused when it is ${name}`, () => {
+      assert.throws(() => readPart(name), /There is no part/);
+    });
+  }
 });

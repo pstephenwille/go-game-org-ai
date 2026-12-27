@@ -21,7 +21,12 @@ import {
 } from "@stryker-mutator/api/test-runner";
 import { strykerPlugins as vitestPlugins } from "@stryker-mutator/vitest-runner";
 import { containsAnyLine } from "./line-range.ts";
-import { chooseSample, putSampleFirst } from "./mutant-sample.ts";
+import {
+  choosePart,
+  chooseSample,
+  type Part,
+  putSampleFirst,
+} from "./mutant-sample.ts";
 import { SampleFiles } from "./sample-files.ts";
 import { allowSlowTests, type TestTimeouts } from "./test-timeouts.ts";
 import { VerifiedTestRunner } from "./verified-test-runner.ts";
@@ -51,13 +56,17 @@ export interface SampleLimits {
   milliseconds: number;
 }
 
-/** Without these, every mutant is tried. */
+/** Without these, every mutant is tried. A part has no time limit. */
 export interface SampleOptions {
-  sample?: { limits: SampleLimits; directory: string };
+  sample?: { chosen: SampleLimits | Part; directory: string };
 }
 
 function readSampleOptions(options: StrykerOptions): SampleOptions["sample"] {
   return (options as unknown as SampleOptions).sample;
+}
+
+function isPart(chosen: SampleLimits | Part): chosen is Part {
+  return "count" in chosen;
 }
 
 interface SyntaxPath {
@@ -118,15 +127,19 @@ class SampleReporter implements Reporter {
     mutantPlans,
   }: MutationTestingPlanReadyEvent): void {
     if (!this.#options) return;
-    const { limits, directory } = this.#options;
+    const { chosen, directory } = this.#options;
     const mutants = mutantPlans
       .map(({ mutant }) => mutant)
       .filter(({ status }) => status !== IGNORED);
-    const mutantIds = chooseSample(mutants, limits.mutants);
+    const mutantIds = isPart(chosen)
+      ? choosePart(mutants, chosen)
+      : chooseSample(mutants, chosen.mutants);
     putSampleFirst(mutantPlans as MutantTestPlan[], mutantIds);
     new SampleFiles(directory).writeSample({
       mutantIds,
-      endsAt: Date.now() + limits.milliseconds,
+      endsAt: isPart(chosen)
+        ? Number.MAX_SAFE_INTEGER
+        : Date.now() + chosen.milliseconds,
     });
   }
 }

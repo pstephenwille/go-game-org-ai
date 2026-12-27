@@ -9,18 +9,25 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
+import type { PartResults } from "./combine-parts.ts";
 import { forgetUnsettledResults } from "./earlier-results.ts";
 import { countBrowserJobs, countJobs } from "./job-count.ts";
+import type { Part } from "./mutant-sample.ts";
 import { restoreAfter } from "./restore-files.ts";
 import { SampleFiles } from "./sample-files.ts";
 import {
   CHANGED_LINES_IGNORER,
   type ChangedLinesOptions,
   SAMPLE_REPORTER,
+  type SampleLimits,
   type SampleOptions,
   VERIFIED_VITEST_RUNNER,
 } from "./stryker-plugins.ts";
-import { readTestedMutants, type TestedMutants } from "./stryker-report.ts";
+import {
+  readTestedMutants,
+  type StrykerReport,
+  type TestedMutants,
+} from "./stryker-report.ts";
 
 const STRYKER = join(
   import.meta.dirname,
@@ -43,11 +50,24 @@ function matchExactly(file: string): string {
   return file.replace(PATTERN_CHARACTERS, "[$&]");
 }
 
+interface RunOptions {
+  testsRunInBrowser: boolean;
+  /** Without it, every mutant is tried. */
+  chosen?: SampleLimits | Part;
+  /** Mutants whose code and tests didn't change keep the result that this file holds for them. */
+  earlierResultsFile?: string;
+}
+
+interface RunResults {
+  report: StrykerReport;
+  /** Missing when every mutant was tried. */
+  triedIds?: string[];
+}
+
 function configureStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
-  testsRunInBrowser: boolean,
-  earlierResultsFile?: string,
+  { testsRunInBrowser, chosen, earlierResultsFile }: RunOptions,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
     changedLines: Object.fromEntries(
@@ -58,8 +78,8 @@ function configureStryker(
     ),
     searchedFilesLog: join(directory, "searched-files.txt"),
   };
-  const sampleOptions: SampleOptions = testsRunInBrowser
-    ? { sample: { limits: BROWSER_SAMPLE, directory } }
+  const sampleOptions: SampleOptions = chosen
+    ? { sample: { chosen, directory } }
     : {};
   const incrementalOptions = earlierResultsFile
     ? { incremental: true, incrementalFile: earlierResultsFile }
@@ -75,9 +95,10 @@ function configureStryker(
     vitest: { related: false },
     concurrency: testsRunInBrowser ? countBrowserJobs() : countJobs(),
     maxTestRunnerReuse: testsRunInBrowser ? NO_LIMIT : MUTANTS_PER_TEST_PROCESS,
-    timeoutMS: testsRunInBrowser
-      ? LONGEST_SAMPLED_RUN_IN_MILLISECONDS
-      : LONGEST_MUTANT_RUN_IN_MILLISECONDS,
+    timeoutMS:
+      chosen === BROWSER_SAMPLE
+        ? LONGEST_SAMPLED_RUN_IN_MILLISECONDS
+        : LONGEST_MUTANT_RUN_IN_MILLISECONDS,
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
     inPlace: testsRunInBrowser,
@@ -92,15 +113,9 @@ function configureStryker(
 function runStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
-  testsRunInBrowser: boolean,
-  earlierResultsFile?: string,
+  options: RunOptions,
 ) {
-  const configuration = configureStryker(
-    changedLines,
-    directory,
-    testsRunInBrowser,
-    earlierResultsFile,
-  );
+  const configuration = configureStryker(changedLines, directory, options);
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
   const { error, status } = spawnSync(
@@ -138,48 +153,95 @@ function createWorkingDirectory(testsRunInBrowser: boolean): string {
   );
 }
 
-function testInDirectory(
+function runInDirectory(
   changedLines: ChangedLinesByRepoPath,
-  testsRunInBrowser: boolean,
-  earlierResultsFile?: string,
-): TestedMutants {
-  const directory = createWorkingDirectory(testsRunInBrowser);
+  options: RunOptions,
+): RunResults {
+  const directory = createWorkingDirectory(options.testsRunInBrowser);
   try {
     const { searchedFilesLog, jsonReporter } = runStryker(
       changedLines,
       directory,
-      testsRunInBrowser,
-      earlierResultsFile,
+      options,
     );
     requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
-    return readTestedMutants(
-      JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
-      changedLines,
-      testsRunInBrowser ? new SampleFiles(directory).listTried() : undefined,
-    );
+    return {
+      report: JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
+      triedIds: options.chosen
+        ? new SampleFiles(directory).listTried()
+        : undefined,
+    };
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/**
- * The repo's own Stryker configuration is not read, because it could hide mutants without a reason.
- * With `earlierResultsFile`, mutants whose code and tests didn't change keep the result that file holds for them.
- */
-export function testTypeScriptMutants(
+/** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
+function tryMutants(
   changedLines: ChangedLinesByRepoPath,
-  testsRunInBrowser: boolean,
-  earlierResultsFile?: string,
-): TestedMutants {
+  options: RunOptions,
+): RunResults {
   if (!existsSync(STRYKER)) {
     throw new Error(
       `Stryker is not installed. Run npm ci in ${join(import.meta.dirname, "..")}.`,
     );
   }
+  const { testsRunInBrowser, earlierResultsFile } = options;
   if (earlierResultsFile) forgetUnsettledResults(earlierResultsFile);
-  const testMutants = () =>
-    testInDirectory(changedLines, testsRunInBrowser, earlierResultsFile);
+  const run = () => runInDirectory(changedLines, options);
   return testsRunInBrowser
-    ? restoreAfter(Object.keys(changedLines), testMutants)
-    : testMutants();
+    ? restoreAfter(Object.keys(changedLines), run)
+    : run();
+}
+
+export function testTypeScriptMutants(
+  changedLines: ChangedLinesByRepoPath,
+  { earlierResultsFile }: Pick<RunOptions, "earlierResultsFile"> = {},
+): TestedMutants {
+  const { report } = tryMutants(changedLines, {
+    testsRunInBrowser: false,
+    earlierResultsFile,
+  });
+  return readTestedMutants(report, changedLines);
+}
+
+/** Tries only a sample, so that a pull request doesn't wait long. */
+export function testChangesInBrowser(
+  changedLines: ChangedLinesByRepoPath,
+): TestedMutants {
+  const { report, triedIds } = tryMutants(changedLines, {
+    testsRunInBrowser: true,
+    chosen: BROWSER_SAMPLE,
+  });
+  return readTestedMutants(report, changedLines, triedIds);
+}
+
+export function tryChangesInBrowser(
+  changedLines: ChangedLinesByRepoPath,
+  earlierResultsFile: string,
+): StrykerReport {
+  return tryMutants(changedLines, {
+    testsRunInBrowser: true,
+    earlierResultsFile,
+  }).report;
+}
+
+export function testPart(
+  changedLines: ChangedLinesByRepoPath,
+  part: Part,
+): PartResults {
+  const { report, triedIds = [] } = tryMutants(changedLines, {
+    testsRunInBrowser: true,
+    chosen: part,
+  });
+  const mutants = Object.values(report.files).flatMap((file) => file.mutants);
+  const tried = new Set(triedIds);
+  for (const file of Object.values(report.files)) {
+    file.mutants = file.mutants.filter(({ id }) => tried.has(id));
+  }
+  return {
+    part,
+    mutantCount: mutants.filter(({ status }) => status !== "Ignored").length,
+    report,
+  };
 }

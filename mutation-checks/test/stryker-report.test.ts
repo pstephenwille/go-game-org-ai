@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { findUnexplained } from "../src/exceptions.ts";
 import {
+  readScoredMutants,
   readTestedMutants,
   type StrykerMutant,
 } from "../src/stryker-report.ts";
@@ -135,5 +136,51 @@ describe("An exception for a TypeScript mutant that spans several lines", () => 
 
   test("doesn't allow it when it names only its first line", () => {
     assert.equal(findUnexplainedIn(condition, "total < 5 ||").length, 1);
+  });
+});
+
+describe("The score of a repo whose browser tests are sometimes unreliable", () => {
+  function reportStatuses(statuses: string[]) {
+    const { files } = reportMutant("Killed");
+    const [mutant] = files["src/shop.ts"].mutants;
+    const mutants = statuses.map((status, index) => ({
+      ...mutant,
+      id: `${index}`,
+      status,
+    }));
+    return { files: { "src/shop.ts": { source, mutants } } };
+  }
+  const caught = Array<string>(19).fill("Killed");
+
+  test("leaves out a mutant whose result is unclear, and names it", () => {
+    const { testedCode, unclear } = readScoredMutants(
+      reportStatuses([...caught, "RuntimeError"]),
+      comparisonChanged,
+    );
+
+    assert.deepEqual(testedCode, { mutantCount: 19, survivors: [] });
+    assert.deepEqual(unclear, [survivor]);
+  });
+
+  test("is refused when more than one in twenty is unclear, because then the tests are broken", () => {
+    assert.throws(
+      () =>
+        readScoredMutants(
+          reportStatuses([...caught, "RuntimeError", "RuntimeError"]),
+          comparisonChanged,
+        ),
+      /could not tell/,
+    );
+  });
+
+  test("is refused when Stryker ignored a mutant", () => {
+    assert.throws(
+      () =>
+        readScoredMutants(
+          reportStatuses([...caught, "Ignored"]),
+          comparisonChanged,
+        ),
+      /Ignored/,
+    );
   });
 });

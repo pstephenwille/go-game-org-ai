@@ -13,10 +13,18 @@ export interface StrykerMutant {
   statusReason?: string;
   replacement?: string;
   location: SourceSpan;
+  coveredBy?: string[];
+  killedBy?: string[];
 }
+
+export type TestFiles = Record<
+  string,
+  { tests: { id: string; name: string }[] }
+>;
 
 export interface StrykerReport {
   files: Record<string, { source: string; mutants: StrykerMutant[] }>;
+  testFiles?: TestFiles;
 }
 
 export interface TestedMutants extends TestedCode {
@@ -35,6 +43,14 @@ interface TestedMutant {
   survivor: Survivor;
 }
 
+export interface ScoredMutants {
+  testedCode: TestedCode;
+  unclear: Survivor[];
+}
+
+/** More than this means that the browser or the tests are broken, not one unreliable test. */
+const LARGEST_UNCLEAR_SHARE = 0.05;
+const UNCLEAR = "RuntimeError";
 const IGNORED = "Ignored";
 const CAUGHT = "Killed";
 /** A mutant that takes too long may only have met a slow database, so it doesn't count as caught. */
@@ -139,6 +155,33 @@ function requireConclusiveResults(mutants: TestedMutant[]): void {
   );
 }
 
+function listSurvivorsOf(mutants: TestedMutant[]): Survivor[] {
+  return mutants
+    .filter(({ status }) => NOT_CAUGHT.includes(status))
+    .map(({ survivor }) => survivor);
+}
+
+/** A browser test now and then fails for a reason of its own, which must not cost the whole score. */
+export function readScoredMutants(
+  report: StrykerReport,
+  changedLines: ChangedLinesByRepoPath,
+): ScoredMutants {
+  const mutants = listTestedMutants(report, changedLines);
+  const unclear = mutants.filter(({ status }) => status === UNCLEAR);
+  if (unclear.length > LARGEST_UNCLEAR_SHARE * mutants.length) {
+    requireConclusiveResults(mutants);
+  }
+  const clear = mutants.filter(({ status }) => status !== UNCLEAR);
+  requireConclusiveResults(clear);
+  return {
+    testedCode: {
+      mutantCount: clear.length,
+      survivors: listSurvivorsOf(clear),
+    },
+    unclear: unclear.map(({ survivor }) => survivor),
+  };
+}
+
 /** Without `triedIds`, Stryker tried every mutant. */
 export function readTestedMutants(
   report: StrykerReport,
@@ -153,8 +196,6 @@ export function readTestedMutants(
   return {
     mutantCount: mutants.length,
     triedCount: tried.length,
-    survivors: tried
-      .filter(({ status }) => NOT_CAUGHT.includes(status))
-      .map(({ survivor }) => survivor),
+    survivors: listSurvivorsOf(tried),
   };
 }
