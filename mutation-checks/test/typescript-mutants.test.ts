@@ -433,30 +433,46 @@ test.each(${JSON.stringify(discountNumbers)})("only a total over %d is discounte
   });
 });
 
-describe("A space between two elements of a page", () => {
-  test("isn't tried or counted, because a test for it would only repeat the text", () => {
-    const { passes, output } = repoWhoseBranchChanges({
-      "src/note.tsx":
-        'export const note = <p>Read{" "}<a href="/rules">the rules</a></p>;\n',
-    }).checkChangedMutants();
+describe("A string that holds only whitespace", () => {
+  const whitespaceStrings = {
+    "a space between two elements of a page":
+      'export const note = <p>Read{" "}<a href="/rules">the rules</a></p>;',
+    "a space in an attribute": 'export const label = <a title={" "} />;',
+    "a space passed to a function":
+      'export const names = Object.keys(globalThis).join(" ");',
+    "a line break written as an escape": 'export const lineBreak = "\\n";',
+    "a non-breaking space written as an escape":
+      'export const gap = "\\u00a0";',
+    "a template with one space": "export const gap = ` `;",
+    "a template over two lines": "export const lineBreak = `\n  `;",
+  };
 
-    assert.equal(passes, true, output);
-    assert.match(output, /all 0 mutants/);
-  });
+  for (const [description, code] of Object.entries(whitespaceStrings)) {
+    test(`is never tried or counted, such as ${description}`, () => {
+      const { passes, output } = repoWhoseBranchChanges({
+        "src/note.tsx": `${code}\n`,
+      }).checkChangedMutants();
 
-  test("is the only text that is left out, and code that needs a space is still checked", () => {
+      assert.equal(passes, true, output);
+      assert.match(output, /all 0 mutants/);
+    });
+  }
+
+  test("is the only string left out, and the code around it is still checked", () => {
     const { passes, output } = repoWhoseBranchChanges({
-      "src/note.tsx": `export const label = <a title={" "}>{"Rules"}</a>;
+      "src/note.ts": `export const nothing = "";
+export const separator = ", ";
+export const joinNames = (first: string, last: string) => \`\${first} \${last}\`;
 export const joinWords = (words: string[]) => words.join(" ");
-export const nothing = <p>{""}</p>;
 `,
     }).checkChangedMutants();
 
     assert.equal(passes, false, output);
-    assert.match(output, /note\.tsx:1: replace " " with ""/);
-    assert.match(output, /note\.tsx:1: replace "Rules" with ""/);
-    assert.match(output, /note\.tsx:2: replace " " with ""/);
-    assert.match(output, /note\.tsx:3: replace "" with/);
+    assert.match(output, /note\.ts:1: replace "" with/);
+    assert.match(output, /note\.ts:2: replace ", " with ""/);
+    assert.match(output, /note\.ts:3: replace `\$\{first\} \$\{last\}` with/);
+    assert.match(output, /note\.ts:4: replace \(words: string\[\]\) =>/);
+    assert.doesNotMatch(output, /replace " " with/);
   });
 });
 
