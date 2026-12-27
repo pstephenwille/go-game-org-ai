@@ -38,6 +38,27 @@ describe("When a newer shared package is published and the repo's checks pass wi
     assert.equal(repo.releasesStarted, 1);
   });
 
+  test("the repo's mutation score is measured again", () => {
+    const repo = new FakeRepo({ sharedPackages: [outdatedDomain] });
+
+    upgradeSharedPackages(repo);
+
+    assert.equal(repo.scoreRunsStarted, 1);
+  });
+
+  test("the upgrade still succeeds when the mutation score can't be measured", () => {
+    const repo = new FakeRepo({
+      sharedPackages: [outdatedDomain],
+      hasOpenIssue: true,
+      startingScoreRunFails: true,
+    });
+
+    assert.equal(upgradeSharedPackages(repo), "upgraded");
+
+    assert.equal(repo.releasesStarted, 1);
+    assert.equal(repo.issueIsOpen, false);
+  });
+
   test("an issue left open by an earlier failed upgrade is closed", () => {
     const repo = new FakeRepo({
       sharedPackages: [outdatedDomain],

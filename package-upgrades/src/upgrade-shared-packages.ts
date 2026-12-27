@@ -55,10 +55,22 @@ function report(repo: Repo, failure: string) {
   else repo.openIssue(failure);
 }
 
+/** The upgrade is already merged and released, so a missing score is no reason to fail it. */
+function tryToStartScoreRun(repo: Repo) {
+  try {
+    repo.startScoreRun();
+  } catch (error) {
+    console.error(
+      `The mutation score is out of date, because its run did not start:${quoteError(error)}`,
+    );
+  }
+}
+
 /** GitHub doesn't close a pull request's issue when a workflow's token merges it. */
 function finishUpgrade(repo: Repo) {
   repo.startRelease();
   if (repo.hasOpenIssue()) repo.closeIssue();
+  tryToStartScoreRun(repo);
 }
 
 function reportAndRepair(

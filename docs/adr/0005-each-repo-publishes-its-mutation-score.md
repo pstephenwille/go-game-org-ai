@@ -13,7 +13,8 @@ The check of changed lines (ADR 0004) says nothing about older code. So after ev
 
 ## How it runs
 
-- It is a workflow of its own that starts when the release workflow ends, whatever its result. No release waits for it or fails with it. It starts on the end of that workflow and not on a push, because an automatic upgrade merges with GitHub's own token, whose pushes start no workflows.
+- It is a workflow of its own that starts when the release workflow ends, whatever its result. No release waits for it or fails with it.
+- After an automatic upgrade, `package-upgrades/` starts the score run itself. GitHub starts none when its own token started the release, which a trial confirmed.
 - If merges come faster than runs, a run that is waiting gives way to a newer one. Each run measures the newest commit.
 - `cargo-mutants` tries every mutant each time, which takes a few minutes. Stryker tries only the mutants whose own code or tests changed, and keeps the other results in GitHub's cache. Without them, such as after a week without a merge, or after a change to `mutation-checks/`, it tries every mutant.
 - Mutants that ran out of time are tried again in the next run, in case a database was only slow.
