@@ -4,6 +4,25 @@ export interface Sample {
   endsAt: number;
 }
 
+/** One machine's share of a repo's mutants. Parts are numbered from 1. */
+export interface Part {
+  number: number;
+  count: number;
+}
+
+export function readPart(text: string): Part {
+  const [number, count] = text.split("/").map(Number);
+  const exists =
+    Number.isInteger(number) &&
+    Number.isInteger(count) &&
+    number >= 1 &&
+    number <= count;
+  if (!exists) {
+    throw new Error(`There is no part ${text}. Name one like 1/10.`);
+  }
+  return { number, count };
+}
+
 interface PlannedMutant {
   id: string;
   fileName: string;
@@ -53,6 +72,16 @@ export function chooseSample(
       pickEvenly(mutantsOfFile, shares[file]),
     ),
   ).map(({ id }) => id);
+}
+
+/** Neighbors take about as long as each other, so dealing them out one by one makes the parts equally slow. */
+export function choosePart(
+  mutants: PlannedMutant[],
+  { number, count }: Part,
+): string[] {
+  return mutants
+    .filter((_mutant, index) => index % count === number - 1)
+    .map(({ id }) => id);
 }
 
 /** Changes the list itself, because Stryker tries mutants in the order of its own list. */

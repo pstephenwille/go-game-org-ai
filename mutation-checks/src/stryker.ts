@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { forgetUnsettledResults } from "./earlier-results.ts";
 import { countBrowserJobs, countJobs } from "./job-count.ts";
+import type { Part } from "./mutant-sample.ts";
 import { restoreAfter } from "./restore-files.ts";
 import { SampleFiles } from "./sample-files.ts";
 import {
@@ -48,6 +49,7 @@ function configureStryker(
   directory: string,
   testsRunInBrowser: boolean,
   earlierResultsFile?: string,
+  part?: Part,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
     changedLines: Object.fromEntries(
@@ -58,8 +60,9 @@ function configureStryker(
     ),
     searchedFilesLog: join(directory, "searched-files.txt"),
   };
-  const sampleOptions: SampleOptions = testsRunInBrowser
-    ? { sample: { limits: BROWSER_SAMPLE, directory } }
+  const chosen = part ?? (testsRunInBrowser ? BROWSER_SAMPLE : undefined);
+  const sampleOptions: SampleOptions = chosen
+    ? { sample: { chosen, directory } }
     : {};
   const incrementalOptions = earlierResultsFile
     ? { incremental: true, incrementalFile: earlierResultsFile }
@@ -75,9 +78,10 @@ function configureStryker(
     vitest: { related: false },
     concurrency: testsRunInBrowser ? countBrowserJobs() : countJobs(),
     maxTestRunnerReuse: testsRunInBrowser ? NO_LIMIT : MUTANTS_PER_TEST_PROCESS,
-    timeoutMS: testsRunInBrowser
-      ? LONGEST_SAMPLED_RUN_IN_MILLISECONDS
-      : LONGEST_MUTANT_RUN_IN_MILLISECONDS,
+    timeoutMS:
+      chosen === BROWSER_SAMPLE
+        ? LONGEST_SAMPLED_RUN_IN_MILLISECONDS
+        : LONGEST_MUTANT_RUN_IN_MILLISECONDS,
     tempDirName: join(directory, "sandboxes"),
     cleanTempDir: "always",
     inPlace: testsRunInBrowser,
@@ -94,12 +98,14 @@ function runStryker(
   directory: string,
   testsRunInBrowser: boolean,
   earlierResultsFile?: string,
+  part?: Part,
 ) {
   const configuration = configureStryker(
     changedLines,
     directory,
     testsRunInBrowser,
     earlierResultsFile,
+    part,
   );
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
@@ -142,6 +148,7 @@ function testInDirectory(
   changedLines: ChangedLinesByRepoPath,
   testsRunInBrowser: boolean,
   earlierResultsFile?: string,
+  part?: Part,
 ): TestedMutants {
   const directory = createWorkingDirectory(testsRunInBrowser);
   try {
@@ -150,12 +157,15 @@ function testInDirectory(
       directory,
       testsRunInBrowser,
       earlierResultsFile,
+      part,
     );
     requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
     return readTestedMutants(
       JSON.parse(readFileSync(jsonReporter.fileName, "utf8")),
       changedLines,
-      testsRunInBrowser ? new SampleFiles(directory).listTried() : undefined,
+      testsRunInBrowser || part
+        ? new SampleFiles(directory).listTried()
+        : undefined,
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -170,6 +180,7 @@ export function testTypeScriptMutants(
   changedLines: ChangedLinesByRepoPath,
   testsRunInBrowser: boolean,
   earlierResultsFile?: string,
+  part?: Part,
 ): TestedMutants {
   if (!existsSync(STRYKER)) {
     throw new Error(
@@ -178,7 +189,7 @@ export function testTypeScriptMutants(
   }
   if (earlierResultsFile) forgetUnsettledResults(earlierResultsFile);
   const testMutants = () =>
-    testInDirectory(changedLines, testsRunInBrowser, earlierResultsFile);
+    testInDirectory(changedLines, testsRunInBrowser, earlierResultsFile, part);
   return testsRunInBrowser
     ? restoreAfter(Object.keys(changedLines), testMutants)
     : testMutants();

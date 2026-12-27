@@ -10,6 +10,7 @@ import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { findCommandSurvivors } from "./command-mutants.ts";
 import { describeScore } from "./describe-result.ts";
 import { fail } from "./fail.ts";
+import { type Part, readPart } from "./mutant-sample.ts";
 import {
   describeAsBadge,
   findCountedSurvivors,
@@ -62,27 +63,38 @@ function listEveryLine(): ChangedLinesByRepoPath {
 async function testTypeScript(
   testsRunInBrowser: boolean,
   earlierResultsFile: string,
+  part?: Part,
 ): Promise<TestedCode[]> {
   const everyLine = listEveryLine();
   if (Object.keys(everyLine).length === 0) return [];
-  if (testsRunInBrowser) {
+  if (testsRunInBrowser && !part) {
     fail(
-      "This repo's tests run in a browser, where only a sample of the mutants is tried. A sample gives no score.",
+      "This repo's tests run in a browser, which takes too long for one machine. Measure it in parts, such as 1/10.",
     );
   }
   const { testTypeScriptMutants } = await import("./stryker.ts");
+  if (part) {
+    const { triedCount, survivors } = testTypeScriptMutants(
+      everyLine,
+      testsRunInBrowser,
+      undefined,
+      part,
+    );
+    return [{ mutantCount: triedCount, survivors }];
+  }
   return [
     testTypeScriptMutants(everyLine, testsRunInBrowser, earlierResultsFile),
   ];
 }
 
-const [scoreFile, earlierResultsFile] = process.argv.slice(2);
+const [scoreFile, earlierResultsFile, partName] = process.argv.slice(2);
 if (!scoreFile || !earlierResultsFile) {
   fail(
-    "Usage: measure-mutation-score-cli.ts <score file> <earlier results file>",
+    "Usage: measure-mutation-score-cli.ts <score file> <earlier results file> [part, such as 1/10]",
   );
 }
 
+const part = partName ? readPart(partName) : undefined;
 const skipMarkers = findSkipMarkers(
   readSourceFiles(RUST_SOURCES, ...SCRIPT_SOURCES),
 );
@@ -94,6 +106,7 @@ const testedCode = [
   ...(await testTypeScript(
     settings.testsRunInBrowser,
     resolve(earlierResultsFile),
+    part,
   )),
 ];
 const allCode: TestedCode = {
@@ -107,4 +120,6 @@ const score = scoreMutants(allCode, settings);
 console.log(
   describeScore(score, findCountedSurvivors(allCode.survivors, settings)),
 );
-writeFileSync(scoreFile, `${JSON.stringify(describeAsBadge(score))}\n`);
+if (!part) {
+  writeFileSync(scoreFile, `${JSON.stringify(describeAsBadge(score))}\n`);
+}

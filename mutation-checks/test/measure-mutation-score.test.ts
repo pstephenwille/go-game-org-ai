@@ -125,3 +125,44 @@ describe("Measuring the mutation score again after a merge", () => {
     assert.notEqual(repo.readMutationScore().message, "100%");
   });
 });
+
+describe("Measuring one part of the mutation score of a repo whose tests run in a browser", () => {
+  const COUNTS = /The tests catch (\d+) of (\d+) mutants/;
+
+  function repoTestedInBrowser(): SampleRepo {
+    const repo = repoWithTwoTestedFiles();
+    repo.write({ "mutation-testing.json": '{ "testsRunInBrowser": true }' });
+    return repo;
+  }
+
+  function countMutants(output: string): number {
+    return Number(output.match(COUNTS)?.[2]);
+  }
+
+  test("tries only the mutants of that part, and the parts add up to the whole", () => {
+    const repo = repoTestedInBrowser();
+    const parts = ["1/2", "2/2"].map((part) => repo.measureMutationScore(part));
+    const whole = repoWithTwoTestedFiles().measureMutationScore();
+
+    for (const { passes, output } of parts) assert.equal(passes, true, output);
+    const partCounts = parts.map(({ output }) => countMutants(output));
+    assert.equal(partCounts[0] + partCounts[1], countMutants(whole.output));
+    assert.ok(partCounts.every((count) => count > 0));
+  });
+
+  test("writes no score, because a part says nothing about the whole", () => {
+    const repo = repoTestedInBrowser();
+
+    repo.measureMutationScore("1/2");
+
+    assert.equal(repo.hasMutationScore(), false);
+  });
+
+  test("refuses a part that doesn't exist", () => {
+    const { passes, output } =
+      repoTestedInBrowser().measureMutationScore("3/2");
+
+    assert.equal(passes, false, output);
+    assert.match(output, /3\/2/);
+  });
+});

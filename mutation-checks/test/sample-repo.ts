@@ -82,10 +82,11 @@ export class SampleRepo {
     );
   }
 
-  measureMutationScore(): CheckResult {
+  measureMutationScore(part?: string): CheckResult {
     return this.#runCheck("measure-mutation-score-cli.ts", [
       this.#scoreFile,
       join(this.#resultsDirectory, "earlier-results.json"),
+      ...(part ? [part] : []),
     ]);
   }
 
