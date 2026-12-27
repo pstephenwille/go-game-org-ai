@@ -10,6 +10,7 @@ interface FakeRepoSetup {
   checksPass?: boolean;
   installFails?: boolean;
   hasOpenIssue?: boolean;
+  startingScoreRunFails?: boolean;
   mainMovedOn?: boolean;
   repair?: {
     changes?: Partial<RepairChanges>;
@@ -32,6 +33,7 @@ export class FakeRepo implements Repo {
   readonly issueComments: string[] = [];
   readonly pullRequests: FakePullRequest[] = [];
   releasesStarted = 0;
+  scoreRunsStarted = 0;
   issueIsOpen: boolean;
   issueIsAssignedToOwner = false;
   readonly #setup: FakeRepoSetup;
@@ -74,6 +76,13 @@ export class FakeRepo implements Repo {
 
   startRelease() {
     this.releasesStarted += 1;
+  }
+
+  startScoreRun() {
+    if (this.#setup.startingScoreRunFails) {
+      throw new Error("GitHub could not start the workflow");
+    }
+    this.scoreRunsStarted += 1;
   }
 
   hasOpenIssue() {

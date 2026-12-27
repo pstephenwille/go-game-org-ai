@@ -36,6 +36,8 @@ export interface Repo {
   runChecks(): CheckResult;
   mergeBranch(): void;
   startRelease(): void;
+  /** Does nothing in a repo without a mutation score. */
+  startScoreRun(): void;
   hasOpenIssue(): boolean;
   issueMentions(text: string): boolean;
   openIssue(body: string): void;

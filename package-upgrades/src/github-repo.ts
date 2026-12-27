@@ -20,6 +20,7 @@ const PACKAGE_FILE = "package.json";
 const LOCK_FILE = "pnpm-lock.yaml";
 const UPGRADE_BRANCH = "upgrade-shared-packages";
 const CHECK_WORKFLOW = "check.yml";
+const SCORE_WORKFLOW = "mutation-score.yml";
 const ISSUE_TITLE = "The newest shared packages break this repo";
 const SECONDS_BETWEEN_LOOKUPS = 3;
 const MOST_LOOKUPS = 30;
@@ -153,6 +154,13 @@ export class GitHubRepo implements Repo {
   startRelease() {
     const { releaseWorkflow, mainBranch } = this.#settings;
     run("gh", "workflow", "run", releaseWorkflow, "--ref", mainBranch);
+  }
+
+  /** Otherwise it starts when a release ends, but not when GitHub's own token started that release. */
+  startScoreRun() {
+    if (!existsSync(join(".github/workflows", SCORE_WORKFLOW))) return;
+    const { mainBranch } = this.#settings;
+    run("gh", "workflow", "run", SCORE_WORKFLOW, "--ref", mainBranch);
   }
 
   hasOpenIssue(): boolean {
