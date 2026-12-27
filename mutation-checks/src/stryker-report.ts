@@ -1,21 +1,18 @@
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { removeIndentation } from "./indentation.ts";
 import { containsAnyLine, type LineRange } from "./line-range.ts";
-import { removesOnlySpaces } from "./space-between-elements.ts";
+import { isSameSpan, type SourceSpan } from "./source-span.ts";
 import type { Survivor } from "./survivor.ts";
-import {
-  findTextConstants,
-  type Position,
-  type TextConstant,
-} from "./text-constants.ts";
+import { findTextConstants, type TextConstant } from "./text-constants.ts";
 import { findUnfinishedFunctions } from "./unfinished-functions.ts";
+import { findWhitespaceStrings } from "./whitespace-strings.ts";
 
 export interface StrykerMutant {
   id: string;
   status: string;
   statusReason?: string;
   replacement?: string;
-  location: { start: Position; end: Position };
+  location: SourceSpan;
 }
 
 export interface StrykerReport {
@@ -59,19 +56,11 @@ function readLines({ location }: StrykerMutant): LineRange {
   return { firstLine: location.start.line, lastLine: location.end.line };
 }
 
-function isSamePosition(first: Position, second: Position): boolean {
-  return first.line === second.line && first.column === second.column;
-}
-
 function findEmptiedConstant(
   { location }: StrykerMutant,
   textConstants: TextConstant[],
 ): string | undefined {
-  return textConstants.find(
-    ({ start, end }) =>
-      isSamePosition(start, location.start) &&
-      isSamePosition(end, location.end),
-  )?.name;
+  return textConstants.find((constant) => isSameSpan(constant, location))?.name;
 }
 
 function describeMutant(
@@ -104,16 +93,13 @@ function describeMutant(
 /** The reason for ignoring a mutant proves nothing, because a comment in the code can give the same one. */
 function isRightlyIgnored(
   mutant: StrykerMutant,
-  source: string,
+  whitespaceStrings: SourceSpan[],
   changedLines: number[],
 ): boolean {
   return (
     mutant.status === IGNORED &&
     (!containsAnyLine(readLines(mutant), changedLines) ||
-      removesOnlySpaces(
-        readOriginal(source, mutant.location),
-        mutant.replacement,
-      ))
+      whitespaceStrings.some((span) => isSameSpan(span, mutant.location)))
   );
 }
 
@@ -126,8 +112,12 @@ function listTestedMutants(
       unfinishedFunctions: findUnfinishedFunctions(file, source),
       textConstants: findTextConstants(file, source),
     };
+    const whitespaceStrings = findWhitespaceStrings(file, source);
     return mutants
-      .filter((mutant) => !isRightlyIgnored(mutant, source, changedLines[file]))
+      .filter(
+        (mutant) =>
+          !isRightlyIgnored(mutant, whitespaceStrings, changedLines[file]),
+      )
       .map((mutant) => ({
         id: mutant.id,
         status: mutant.status,

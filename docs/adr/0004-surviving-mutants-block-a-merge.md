@@ -15,7 +15,7 @@ The repair agent can't change `mutation-testing.json`. When it finds a mutant th
 - A new test process, with its own fresh DynamoDB Local, starts after every 25 mutants.
 - Stryker tests a copy of the repo, except where tests run in a browser.
 - The check fails when Stryker can't tell whether a mutant is caught, or didn't look at a changed file.
-- A space between two elements of a page, written `{" "}`, is never tried or counted. React needs it to keep a space before a link, and a test for it would only repeat the page's text. Every other string is still checked, such as the space in `words.join(" ")`.
+- A string that holds only whitespace is never tried or counted, wherever it is, because the owner doesn't want spacing to fail a build. **The check can miss a lost space that matters**, such as the one in `words.join(" ")`. Strings with any other text are still checked, and so are empty ones.
 - Stryker has no type checking here, because its type checker needs a compiler API that TypeScript 7 no longer has. A mutant that only the compiler would refuse needs a test or an exception.
 
 ## Browser tests

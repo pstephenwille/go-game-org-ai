@@ -1,15 +1,8 @@
 import { parseScript } from "./parse-script.ts";
+import { countFromOne, type SourceSpan } from "./source-span.ts";
 
-/** Counted from 1, as in Stryker's report. */
-export interface Position {
-  line: number;
-  column: number;
-}
-
-export interface TextConstant {
+export interface TextConstant extends SourceSpan {
   name: string;
-  start: Position;
-  end: Position;
 }
 
 interface ConstantValue {
@@ -45,14 +38,7 @@ function findTextConstantsIn(statement: Statement): TextConstant[] {
   return declaration.declarations.flatMap(({ id, init }) => {
     if (id.type !== "Identifier" || !init?.loc) return [];
     if (!holdsOnlyText(init)) return [];
-    const { start, end } = init.loc;
-    return [
-      {
-        name: id.name,
-        start: { line: start.line, column: start.column + 1 },
-        end: { line: end.line, column: end.column + 1 },
-      },
-    ];
+    return [{ name: id.name, ...countFromOne(init.loc) }];
   });
 }
 

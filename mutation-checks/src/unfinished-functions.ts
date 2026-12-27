@@ -1,5 +1,10 @@
 import type { LineRange } from "./line-range.ts";
 import { parseScript } from "./parse-script.ts";
+import {
+  isSyntaxNode,
+  listNodesWithin,
+  type SyntaxNode,
+} from "./syntax-nodes.ts";
 import { isMarkedUnfinished } from "./unfinished-work.ts";
 
 interface Comment {
@@ -20,12 +25,11 @@ interface PropertyOrLiteral {
   value?: unknown;
 }
 
-interface SyntaxNode
-  extends ExportStatement,
+interface CommentedNode
+  extends SyntaxNode,
+    ExportStatement,
     VariableStatement,
     PropertyOrLiteral {
-  type: string;
-  loc: { start: { line: number }; end: { line: number } };
   leadingComments?: Comment[];
 }
 
@@ -38,16 +42,7 @@ const FUNCTION_TYPES = [
   "ObjectMethod",
 ];
 
-function isSyntaxNode(value: unknown): value is SyntaxNode {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "type" in value &&
-    "loc" in value
-  );
-}
-
-function holdsFunction(node: SyntaxNode): boolean {
+function holdsFunction(node: CommentedNode): boolean {
   if (FUNCTION_TYPES.includes(node.type)) return true;
   if (node.declaration) return holdsFunction(node.declaration);
   if (node.declarations) {
@@ -56,19 +51,13 @@ function holdsFunction(node: SyntaxNode): boolean {
   return isSyntaxNode(node.value) && holdsFunction(node.value);
 }
 
-function hasUnfinishedMark(node: SyntaxNode): boolean {
+function hasUnfinishedMark(node: CommentedNode): boolean {
   const comment = node.leadingComments?.at(-1);
   return (
     comment?.type === "CommentBlock" &&
     comment.loc.end.line >= node.loc.start.line - 1 &&
     isMarkedUnfinished(`/*${comment.value}*/`)
   );
-}
-
-function listNodesWithin(value: unknown): SyntaxNode[] {
-  if (Array.isArray(value)) return value.flatMap(listNodesWithin);
-  if (!isSyntaxNode(value)) return [];
-  return [value, ...Object.values(value).flatMap(listNodesWithin)];
 }
 
 export function findUnfinishedFunctions(
