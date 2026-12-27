@@ -20,12 +20,19 @@ runs:
         cd "$GITHUB_ACTION_PATH/../../mutation-checks"
         version="$(cat package-lock.json src/*.ts | sha256sum | cut -d ' ' -f 1)"
         echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Identify the results that this run may reuse
+      id: reusable
+      shell: bash
+      env:
+        CHECKS: ${{ steps.checks.outputs.version }}
+        PACKAGES: ${{ hashFiles('pnpm-lock.yaml') }}
+      run: echo "results=mutation-results-$CHECKS-$PACKAGES" >> "$GITHUB_OUTPUT"
     - name: Get the results of the last run
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/mutation-results
-        key: mutation-results-${{ steps.checks.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: mutation-results-${{ steps.checks.outputs.version }}-
+        key: ${{ steps.reusable.outputs.results }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.reusable.outputs.results }}-
     - name: Measure the score
       shell: bash
       run: |
