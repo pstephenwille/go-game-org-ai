@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
 import { diffWithBase } from "./branch-diff.ts";
 import {
-  findRustSurvivors,
   listMutantsIn,
+  selectChanged,
+  testRustMutants,
   writeDiff,
 } from "./cargo-mutants.ts";
 import { findChangedLines } from "./changed-lines.ts";
@@ -14,13 +14,10 @@ import {
   describeUnexplained,
 } from "./describe-result.ts";
 import { findUnexplained } from "./exceptions.ts";
+import { fail } from "./fail.ts";
 import { matchPattern } from "./git.ts";
-import {
-  readSettings,
-  SETTINGS_FILE,
-  type TestedByCommand,
-} from "./settings.ts";
-import { findSkipMarkers } from "./skip-markers.ts";
+import { loadSettings, type TestedByCommand } from "./settings.ts";
+import { describeSkipMarkers, findSkipMarkers } from "./skip-markers.ts";
 import { readSourceFiles } from "./source-files.ts";
 import {
   inSourceFolder,
@@ -34,11 +31,6 @@ const RUST_SOURCES = inSourceFolder(RUST_FILES);
 const PAGE_SOURCES = PAGES_WITH_SCRIPTS.map(inSourceFolder);
 const ALL_SOURCES = [RUST_SOURCES, ...SCRIPT_SOURCES, ...PAGE_SOURCES];
 
-function fail(message: string): never {
-  console.error(message);
-  process.exit(1);
-}
-
 function checkRust(
   baseBranch: string,
   testedByCommand?: TestedByCommand,
@@ -48,13 +40,13 @@ function checkRust(
     pathspecs: [matchPattern(RUST_SOURCES)],
   });
   if (diff === "") return [];
-  const diffFile = writeDiff(diff);
+  const changedMutants = selectChanged(writeDiff(diff));
   const filesTestedByCommand = testedByCommand?.files ?? [];
   return [
-    ...findRustSurvivors(diffFile, filesTestedByCommand),
+    ...testRustMutants(changedMutants, filesTestedByCommand).survivors,
     ...findCommandSurvivors(
       process.cwd(),
-      listMutantsIn(diffFile, filesTestedByCommand),
+      listMutantsIn(changedMutants, filesTestedByCommand),
       testedByCommand?.command ?? "",
     ),
   ];
@@ -80,16 +72,10 @@ async function checkTypeScript(
 
 const baseBranch = process.argv[2] ?? "origin/main";
 const { exceptions, coveredElsewhere, testsRunInBrowser, testedByCommand } =
-  readSettings(
-    existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
-  );
+  loadSettings();
 
 const skipMarkers = findSkipMarkers(readSourceFiles(...ALL_SOURCES));
-if (skipMarkers.length > 0) {
-  fail(
-    `Remove the marker that hides code from mutation testing from ${skipMarkers.join(", ")}. If a mutant makes no difference, add an exception with a reason to ${SETTINGS_FILE}.`,
-  );
-}
+if (skipMarkers.length > 0) fail(describeSkipMarkers(skipMarkers));
 
 const changedFiles = diffWithBase({
   baseBranch,

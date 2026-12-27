@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { readSurvivors } from "../src/cargo-mutants-report.ts";
+import {
+  listUnviableMutants,
+  readTestedRustMutants,
+} from "../src/cargo-mutants-report.ts";
 
 function outcome(summary: string, line: number) {
   return {
@@ -31,7 +34,7 @@ describe("The report of cargo-mutants", () => {
     };
 
     assert.deepEqual(
-      readSurvivors(JSON.stringify(report), () => source),
+      readTestedRustMutants(JSON.stringify(report), () => source).survivors,
       [
         {
           file: "src/score.rs",
@@ -44,13 +47,32 @@ describe("The report of cargo-mutants", () => {
     );
   });
 
+  test("counts every mutant but those that don't compile, since no test could run with them", () => {
+    const report = JSON.stringify({
+      outcomes: [
+        { summary: "Success", scenario: "Baseline" },
+        outcome("CaughtMutant", 1),
+        outcome("MissedMutant", 2),
+        outcome("Unviable", 3),
+        outcome("Timeout", 4),
+      ],
+    });
+
+    assert.equal(readTestedRustMutants(report, () => source).mutantCount, 3);
+    assert.deepEqual(listUnviableMutants(report), [
+      "src/score.rs:3:9: replace > with >= in score",
+    ]);
+  });
+
   test("says when a mutant is in a function marked unfinished", () => {
     const unfinished = source.replace(
       "fn score() {",
       "/** Unfinished: https://github.com/org/shop/issues/210 */ fn score() {",
     );
 
-    const [survivor] = readSurvivors(
+    const {
+      survivors: [survivor],
+    } = readTestedRustMutants(
       JSON.stringify({ outcomes: [outcome("MissedMutant", 2)] }),
       () => unfinished,
     );

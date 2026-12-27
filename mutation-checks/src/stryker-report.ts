@@ -2,7 +2,7 @@ import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import { removeIndentation } from "./indentation.ts";
 import { containsAnyLine, type LineRange } from "./line-range.ts";
 import { isSameSpan, type SourceSpan } from "./source-span.ts";
-import type { Survivor } from "./survivor.ts";
+import type { Survivor, TestedCode } from "./survivor.ts";
 import { findTextConstants, type TextConstant } from "./text-constants.ts";
 import { findUnfinishedFunctions } from "./unfinished-functions.ts";
 import { findWhitespaceStrings } from "./whitespace-strings.ts";
@@ -19,10 +19,8 @@ export interface StrykerReport {
   files: Record<string, { source: string; mutants: StrykerMutant[] }>;
 }
 
-export interface TestedMutants {
-  mutantCount: number;
+export interface TestedMutants extends TestedCode {
   triedCount: number;
-  survivors: Survivor[];
 }
 
 interface SpecialCode {
