@@ -51,24 +51,59 @@ function describeModel(model: string, calls: ModelCall[]): string {
 export const COUNTED_BEFORE =
   "Agent cost: counted with the pull request that the agent merged just before this one.";
 
+const WHAT_MUTATION_FIXES_ARE =
+  "Mutation fixes are the work from a mutation check that finds survivors until the check passes.";
+
 /** Holds only costs and token counts, because the pull requests are public and the conversation isn't. */
-export function describeCost(
+function writeComment(
+  dollars: number,
+  dollarsForMutationFixes: number,
   calls: ModelCall[],
-  mutationFixes: ModelCall[],
+  explanation: string,
 ): string {
   const callsByModel = Map.groupBy(calls, ({ model }) => model);
-  const unpriced = [...callsByModel]
-    .filter(([, [call]]) => priceCall(call) === undefined)
-    .map(([model]) => model);
-  const missing =
-    unpriced.length > 0
-      ? ` The cost leaves out ${unpriced.join(" and ")}, whose price isn't known here.`
-      : "";
-  return `Agent cost: ${describeTotal(sumPrices(calls))}, including ${describeDollars(sumPrices(mutationFixes))} for mutation fixes
+  return `Agent cost: ${describeTotal(dollars)}, including ${describeDollars(dollarsForMutationFixes)} for mutation fixes
 
 | Model | Input tokens | Cache writes | Cache reads | Output tokens |
 |---|--:|--:|--:|--:|
 ${[...callsByModel].map(([model, modelCalls]) => describeModel(model, modelCalls)).join("\n")}
 
-This is an estimate from the tokens in Claude Code's transcripts, at the API's list prices of ${PRICES_READ_ON}.${missing} It covers the work from the go-ahead to the merge, including subagents, and leaves out planning. Mutation fixes are the work from a mutation check that finds survivors until the check passes.`;
+${explanation} ${WHAT_MUTATION_FIXES_ARE}`;
+}
+
+export function describeCost(
+  calls: ModelCall[],
+  mutationFixes: ModelCall[],
+): string {
+  const unpriced = new Set(
+    calls
+      .filter((call) => priceCall(call) === undefined)
+      .map(({ model }) => model),
+  );
+  const missing =
+    unpriced.size > 0
+      ? ` The cost leaves out ${[...unpriced].join(" and ")}, whose price isn't known here.`
+      : "";
+  return writeComment(
+    sumPrices(calls),
+    sumPrices(mutationFixes),
+    calls,
+    `This is an estimate from the tokens in Claude Code's transcripts, at the API's list prices of ${PRICES_READ_ON}.${missing} It covers the work from the go-ahead to the merge, including subagents, and leaves out planning.`,
+  );
+}
+
+/** Claude Code reports only a total, so the part for mutation fixes is their share of the tokens' price. */
+export function describeReportedCost(
+  dollars: number,
+  calls: ModelCall[],
+  mutationFixes: ModelCall[],
+): string {
+  const shareOfMutationFixes =
+    mutationFixes.length > 0 ? sumPrices(mutationFixes) / sumPrices(calls) : 0;
+  return writeComment(
+    dollars,
+    dollars * shareOfMutationFixes,
+    calls,
+    "The total is what Claude Code reported for the run that repaired this repo, not an estimate. The part for mutation fixes is worked out from the tokens in the run's transcript.",
+  );
 }

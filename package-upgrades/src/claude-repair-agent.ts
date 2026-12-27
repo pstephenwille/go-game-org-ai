@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { globSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   type AgentReport,
@@ -11,7 +14,7 @@ import { writeRepairPrompt } from "./repair-prompt.ts";
 import type { RepairAgent, RepairRequest } from "./repair-upgrade.ts";
 
 const CLAUDE_CODE = "@anthropic-ai/claude-code@2.1.358";
-const MODEL = "claude-opus-5-6";
+export const MODEL = "claude-opus-5-6";
 const SPENDING_LIMIT_IN_DOLLARS = 5;
 const TIME_LIMIT_IN_MINUTES = 20;
 const COMMAND_TIME_LIMIT_IN_MINUTES = 10;
@@ -83,6 +86,12 @@ function readFailedRun(error: unknown): AgentReport {
   throw error;
 }
 
+function findTranscript(sessionId: string): string | undefined {
+  const folder = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+  const [file] = globSync(`projects/*/${sessionId}.jsonl`, { cwd: folder });
+  return file && join(folder, file);
+}
+
 export class ClaudeRepairAgent implements RepairAgent {
   readonly #claudeApiKey: string;
   readonly #mainBranch: string;
@@ -98,12 +107,20 @@ export class ClaudeRepairAgent implements RepairAgent {
     execFileSync("npm", ["install", "--global", CLAUDE_CODE], {
       stdio: "inherit",
     });
+    const sessionId = randomUUID();
+    const report = this.#runClaude(request, sessionId);
+    return { ...report, transcript: findTranscript(sessionId) };
+  }
+
+  #runClaude(request: RepairRequest, sessionId: string): AgentReport {
     try {
       return readAgentReport(
         execFileSync(
           "claude",
           [
             "--print",
+            "--session-id",
+            sessionId,
             "--model",
             MODEL,
             "--effort",

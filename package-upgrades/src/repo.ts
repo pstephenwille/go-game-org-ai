@@ -51,5 +51,6 @@ export interface Repo {
   openPullRequest(body: string): void;
   mergePullRequest(): void;
   closePullRequest(): void;
+  commentOnPullRequest(body: string): void;
   notifyOwnerOnPullRequest(body: string): void;
 }

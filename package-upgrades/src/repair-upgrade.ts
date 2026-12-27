@@ -16,6 +16,8 @@ export interface RepairOutcome {
   reasonNotMerged?: string;
   /** What the owner should hear about once the repair is merged. */
   changedTests?: string;
+  /** The agent's report of the repair that was merged. */
+  mergedRepair?: AgentReport;
 }
 
 /** Hidden in the issue, so that starting the same upgrade again doesn't pay for a second try. */
@@ -46,7 +48,6 @@ function describeRepair(
     changedTests.length > 0
       ? describeChangedTests(changedTests, report)
       : "No existing test changed.",
-    describeCost(report),
   ].join("\n\n");
 }
 
@@ -100,9 +101,13 @@ function tryRepair(
     describeRepair(upgrades, report, changedTests),
   );
   if (reasonNotMerged) return { reasonNotMerged };
-  return changedTests.length > 0
-    ? { changedTests: describeChangedTests(changedTests, report) }
-    : {};
+  return {
+    mergedRepair: report,
+    changedTests:
+      changedTests.length > 0
+        ? describeChangedTests(changedTests, report)
+        : undefined,
+  };
 }
 
 export function repairUpgrade(

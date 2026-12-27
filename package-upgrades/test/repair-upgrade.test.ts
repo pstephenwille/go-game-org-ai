@@ -52,7 +52,7 @@ describe("When an upgrade fails its checks and the agent repairs the repo", () =
     assert.equal(repo.issueIsAssignedToOwner, false);
   });
 
-  test("the pull request says what broke, what changed and what the repair cost", () => {
+  test("the pull request says what broke and what changed", () => {
     const repo = new FakeRepo(failingUpgrade);
 
     upgradeSharedPackages(repo, new FakeAgent());
@@ -60,7 +60,6 @@ describe("When an upgrade fails its checks and the agent repairs the repo", () =
     const [{ body }] = repo.pullRequests;
     assert.match(body, /Renamed the field the package renamed/);
     assert.match(body, /@org\/domain.*0\.23\.0.*0\.24\.0/);
-    assert.match(body, /\$1\.23/);
   });
 
   test("the owner is not notified again when no existing test changed", () => {
@@ -68,7 +67,7 @@ describe("When an upgrade fails its checks and the agent repairs the repo", () =
 
     upgradeSharedPackages(repo, new FakeAgent());
 
-    assert.deepEqual(repo.pullRequests[0].comments, []);
+    assert.deepEqual(repo.pullRequests[0].ownerNotifications, []);
   });
 });
 
@@ -86,11 +85,11 @@ describe("When the agent changes an existing test to repair the repo", () => {
       new FakeAgent({ testChanges: "It expected the old field name." }),
     );
 
-    const [{ body, comments, state }] = repo.pullRequests;
+    const [{ body, ownerNotifications, state }] = repo.pullRequests;
     assert.equal(state, "merged");
     assert.match(body, /test\/game\.test\.ts/);
     assert.match(body, /It expected the old field name/);
-    assert.match(comments[0], /test\/game\.test\.ts/);
+    assert.match(ownerNotifications[0], /test\/game\.test\.ts/);
   });
 
   test("the merged repair is still released when the owner can't be notified", () => {
@@ -154,6 +153,20 @@ describe("When the agent can't repair the repo", () => {
       );
     });
   }
+});
+
+describe("When the agent stops for a decision that only the owner can make", () => {
+  test("the issue says what the run cost", () => {
+    const repo = new FakeRepo(failingUpgrade);
+
+    upgradeSharedPackages(
+      repo,
+      new FakeAgent({ repaired: false, summary: "What should a Player see?" }),
+    );
+
+    assert.match(repo.issueComments[0], /What should a Player see\?/);
+    assert.match(repo.issueComments[0], /The agent's run cost about \$1\.23/);
+  });
 });
 
 describe("When the agent is stopped before it can say what it spent", () => {
