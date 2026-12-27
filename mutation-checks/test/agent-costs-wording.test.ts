@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { readCheckOutcome } from "../../agent-costs/src/mutation-fixes.ts";
 import {
   describeAllowed,
   describeUnexplained,
-} from "../../mutation-checks/src/describe-result.ts";
-import { readCheckOutcome } from "../src/mutation-fixes.ts";
+} from "../src/describe-result.ts";
 
 const survivor = {
   file: "src/shop.ts",
