@@ -1,0 +1,41 @@
+name: Measure mutation score
+description: Measures how many small deliberate breaks in the repo's source its tests catch, and hands the score to publish-mutation-score
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-mutants
+      if: hashFiles('Cargo.toml') != ''
+      shell: bash
+      run: |
+        bash "$GITHUB_ACTION_PATH/../../scripts/install-cargo-mutants.sh" "$RUNNER_TEMP/cargo-mutants"
+        echo "$RUNNER_TEMP/cargo-mutants" >> "$GITHUB_PATH"
+    - name: Install Stryker
+      if: hashFiles('src/**/*.[jt]s', 'src/**/*.[jt]sx', 'src/**/*.[cm][jt]s', 'public/**/*.[jt]s', 'public/**/*.[jt]sx', 'public/**/*.[cm][jt]s') != ''
+      shell: bash
+      run: npm ci --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH/../../mutation-checks"
+    - name: Identify the version of the mutation checks
+      id: checks
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../../mutation-checks"
+        version="$(cat package-lock.json src/*.ts | sha256sum | cut -d ' ' -f 1)"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Get the results of the last run
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/mutation-results
+        key: mutation-results-${{ steps.checks.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: mutation-results-${{ steps.checks.outputs.version }}-
+    - name: Measure the score
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/mutation-results" "$RUNNER_TEMP/mutation-score"
+        node "$GITHUB_ACTION_PATH/../../mutation-checks/src/measure-mutation-score-cli.ts" \
+          "$RUNNER_TEMP/mutation-score/mutation-score.json" \
+          "$RUNNER_TEMP/mutation-results/results.json"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: mutation-score
+        path: ${{ runner.temp }}/mutation-score/mutation-score.json
+        if-no-files-found: error
+        overwrite: true

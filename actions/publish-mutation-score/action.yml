@@ -1,0 +1,18 @@
+name: Publish mutation score
+description: Puts the score from measure-mutation-score on the repo's mutation-score branch, where a badge can read it. Needs a job of its own that may write contents
+inputs:
+  token:
+    description: The calling workflow's token. It needs to write contents
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: mutation-score
+        path: ${{ runner.temp }}/mutation-score
+    - name: Replace the score on the mutation-score branch
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/publish-mutation-score.sh" "$RUNNER_TEMP/mutation-score/mutation-score.json"

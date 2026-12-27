@@ -12,6 +12,11 @@ export interface Survivor {
   emptiedConstant?: string;
 }
 
+export interface TestedCode {
+  mutantCount: number;
+  survivors: Survivor[];
+}
+
 export interface Mutant extends Survivor {
   mutatedSource: string;
 }

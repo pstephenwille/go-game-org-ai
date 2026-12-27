@@ -1,3 +1,4 @@
+import type { MutationScore } from "./mutation-score.ts";
 import { SETTINGS_FILE } from "./settings.ts";
 import type { TestedMutants } from "./stryker-report.ts";
 import type { Survivor } from "./survivor.ts";
@@ -43,6 +44,16 @@ function listSurvivors(survivors: Survivor[]): string {
         `- ${file}:${lineNumber}: ${mutation}\n    ${shortenToFirstLine(line)}`,
     )
     .join("\n");
+}
+
+export function describeScore(
+  { caughtCount, mutantCount }: MutationScore,
+  missed: Survivor[],
+): string {
+  const score = `The tests catch ${caughtCount} of ${mutantCount} mutants.`;
+  return missed.length === 0
+    ? score
+    : `${score} They miss:\n${listSurvivors(missed)}`;
 }
 
 function describeMissed(survivors: Survivor[]): string {

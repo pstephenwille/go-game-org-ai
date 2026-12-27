@@ -1,4 +1,4 @@
-import type { Survivor } from "./survivor.ts";
+import type { Survivor, TestedCode } from "./survivor.ts";
 import { isMarkedUnfinished } from "./unfinished-work.ts";
 
 export interface CargoMutant {
@@ -15,6 +15,11 @@ interface Report {
   }[];
 }
 
+const CAUGHT = "CaughtMutant";
+const MISSED = "MissedMutant";
+/** The mutant made the code hang, which the tests noticed. */
+const HUNG = "Timeout";
+const UNVIABLE = "Unviable";
 const POSITION_IN_NAME = /^.+?:\d+:\d+: /;
 
 function isInUnfinishedFunction(mutant: CargoMutant, source: string): boolean {
@@ -39,14 +44,27 @@ export function describeMutant(mutant: CargoMutant, source: string): Survivor {
   };
 }
 
-export function readSurvivors(
-  reportJson: string,
-  readSource: (file: string) => string,
-): Survivor[] {
+function listMutants(reportJson: string, summaries: string[]): CargoMutant[] {
   const { outcomes }: Report = JSON.parse(reportJson);
   return outcomes.flatMap(({ summary, scenario }) =>
-    summary === "MissedMutant" && scenario !== "Baseline"
-      ? [describeMutant(scenario.Mutant, readSource(scenario.Mutant.file))]
+    scenario !== "Baseline" && summaries.includes(summary)
+      ? [scenario.Mutant]
       : [],
   );
+}
+
+export function readTestedRustMutants(
+  reportJson: string,
+  readSource: (file: string) => string,
+): TestedCode {
+  return {
+    mutantCount: listMutants(reportJson, [CAUGHT, MISSED, HUNG]).length,
+    survivors: listMutants(reportJson, [MISSED]).map((mutant) =>
+      describeMutant(mutant, readSource(mutant.file)),
+    ),
+  };
+}
+
+export function listUnviableMutants(reportJson: string): string[] {
+  return listMutants(reportJson, [UNVIABLE]).map(({ name }) => name);
 }

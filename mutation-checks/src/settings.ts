@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+
 export interface Exception {
   file: string;
   /**
@@ -71,4 +73,10 @@ export function readSettings(json: string): Settings {
   requireFields("exception", exceptions, EXCEPTION_FIELDS);
   requireFields("coveredElsewhere", coveredElsewhere, COVERED_ELSEWHERE_FIELDS);
   return { exceptions, coveredElsewhere, testsRunInBrowser, testedByCommand };
+}
+
+export function loadSettings(): Settings {
+  return readSettings(
+    existsSync(SETTINGS_FILE) ? readFileSync(SETTINGS_FILE, "utf8") : "{}",
+  );
 }

@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
+import { forgetUnsettledResults } from "./earlier-results.ts";
 import { countBrowserJobs, countJobs } from "./job-count.ts";
 import { restoreAfter } from "./restore-files.ts";
 import { SampleFiles } from "./sample-files.ts";
@@ -46,6 +47,7 @@ function configureStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
   testsRunInBrowser: boolean,
+  earlierResultsFile?: string,
 ) {
   const changedLinesOptions: ChangedLinesOptions = {
     changedLines: Object.fromEntries(
@@ -59,9 +61,13 @@ function configureStryker(
   const sampleOptions: SampleOptions = testsRunInBrowser
     ? { sample: { limits: BROWSER_SAMPLE, directory } }
     : {};
+  const incrementalOptions = earlierResultsFile
+    ? { incremental: true, incrementalFile: earlierResultsFile }
+    : {};
   return {
     ...changedLinesOptions,
     ...sampleOptions,
+    ...incrementalOptions,
     mutate: Object.keys(changedLines).map(matchExactly),
     plugins: [PLUGINS],
     ignorers: [CHANGED_LINES_IGNORER],
@@ -87,11 +93,13 @@ function runStryker(
   changedLines: ChangedLinesByRepoPath,
   directory: string,
   testsRunInBrowser: boolean,
+  earlierResultsFile?: string,
 ) {
   const configuration = configureStryker(
     changedLines,
     directory,
     testsRunInBrowser,
+    earlierResultsFile,
   );
   const configurationFile = join(directory, "stryker.config.json");
   writeFileSync(configurationFile, JSON.stringify(configuration));
@@ -133,6 +141,7 @@ function createWorkingDirectory(testsRunInBrowser: boolean): string {
 function testInDirectory(
   changedLines: ChangedLinesByRepoPath,
   testsRunInBrowser: boolean,
+  earlierResultsFile?: string,
 ): TestedMutants {
   const directory = createWorkingDirectory(testsRunInBrowser);
   try {
@@ -140,6 +149,7 @@ function testInDirectory(
       changedLines,
       directory,
       testsRunInBrowser,
+      earlierResultsFile,
     );
     requireEveryFileSearched(Object.keys(changedLines), searchedFilesLog);
     return readTestedMutants(
@@ -152,17 +162,23 @@ function testInDirectory(
   }
 }
 
-/** The repo's own Stryker configuration is not read, because it could hide mutants without a reason. */
+/**
+ * The repo's own Stryker configuration is not read, because it could hide mutants without a reason.
+ * With `earlierResultsFile`, mutants whose code and tests didn't change keep the result that file holds for them.
+ */
 export function testTypeScriptMutants(
   changedLines: ChangedLinesByRepoPath,
   testsRunInBrowser: boolean,
+  earlierResultsFile?: string,
 ): TestedMutants {
   if (!existsSync(STRYKER)) {
     throw new Error(
       `Stryker is not installed. Run npm ci in ${join(import.meta.dirname, "..")}.`,
     );
   }
-  const testMutants = () => testInDirectory(changedLines, testsRunInBrowser);
+  if (earlierResultsFile) forgetUnsettledResults(earlierResultsFile);
+  const testMutants = () =>
+    testInDirectory(changedLines, testsRunInBrowser, earlierResultsFile);
   return testsRunInBrowser
     ? restoreAfter(Object.keys(changedLines), testMutants)
     : testMutants();

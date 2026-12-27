@@ -5,11 +5,12 @@ import { join } from "node:path";
 import {
   type CargoMutant,
   describeMutant,
-  readSurvivors,
+  listUnviableMutants,
+  readTestedRustMutants,
 } from "./cargo-mutants-report.ts";
 import { countJobs } from "./job-count.ts";
 import { LARGEST_OUTPUT_IN_BYTES } from "./output-limit.ts";
-import type { Mutant, Survivor } from "./survivor.ts";
+import type { Mutant, TestedCode } from "./survivor.ts";
 
 const ALL_CAUGHT = 0;
 const SOME_SURVIVED = 2;
@@ -29,19 +30,21 @@ function runTool(command: string, commandArguments: string[], input?: string) {
   return { status, stdout };
 }
 
-/** The repo's own cargo-mutants settings are ignored, because they could hide mutants without a reason. */
-function selectMutants(diffFile: string): string[] {
-  return ["mutants", "--no-config", "--colors=never", "--in-diff", diffFile];
+/** Arguments that choose among a crate's mutants. */
+export const EVERY_MUTANT: string[] = [];
+
+export function selectChanged(diffFile: string): string[] {
+  return ["--in-diff", diffFile];
 }
 
-export function findRustSurvivors(
-  diffFile: string,
-  filesTestedByCommand: string[],
-): Survivor[] {
+/** The repo's own cargo-mutants settings are ignored, because they could hide mutants without a reason. */
+const FIRST_ARGUMENTS = ["mutants", "--no-config", "--colors=never"];
+
+function runMutants(mutantArguments: string[]): string | undefined {
   const reportDirectory = mkdtempSync(join(tmpdir(), "mutants-report-"));
   const { status, stdout } = runTool("cargo", [
-    ...selectMutants(diffFile),
-    ...filesTestedByCommand.flatMap((file) => ["--exclude", file]),
+    ...FIRST_ARGUMENTS,
+    ...mutantArguments,
     "--gitignore=false",
     `--jobs=${countJobs()}`,
     `--output=${reportDirectory}`,
@@ -53,9 +56,29 @@ export function findRustSurvivors(
     throw new Error(`cargo mutants could not finish, with status ${status}.`);
   }
   const report = join(reportDirectory, "mutants.out/outcomes.json");
-  return existsSync(report)
-    ? readSurvivors(readSource(report), readSource)
-    : [];
+  return existsSync(report) ? readSource(report) : undefined;
+}
+
+export function testRustMutants(
+  selection: string[],
+  filesTestedByCommand: string[],
+): TestedCode {
+  const report = runMutants([
+    ...selection,
+    ...filesTestedByCommand.flatMap((file) => ["--exclude", file]),
+  ]);
+  return report
+    ? readTestedRustMutants(report, readSource)
+    : { mutantCount: 0, survivors: [] };
+}
+
+/** A mutant that doesn't compile makes any command fail, as if a test had caught it. */
+export function listUnviableMutantsIn(files: string[]): string[] {
+  const report = runMutants([
+    "--check",
+    ...files.flatMap((file) => ["--file", file]),
+  ]);
+  return report ? listUnviableMutants(report) : [];
 }
 
 function applyDiff(file: string, diff: string): string {
@@ -68,10 +91,14 @@ function applyDiff(file: string, diff: string): string {
   return stdout;
 }
 
-export function listMutantsIn(diffFile: string, files: string[]): Mutant[] {
+export function listMutantsIn(
+  selection: string[],
+  files: string[],
+): (Mutant & { name: string })[] {
   if (files.length === 0) return [];
   const { status, stdout } = runTool("cargo", [
-    ...selectMutants(diffFile),
+    ...FIRST_ARGUMENTS,
+    ...selection,
     ...files.flatMap((file) => ["--file", file]),
     "--list",
     "--json",
@@ -83,6 +110,7 @@ export function listMutantsIn(diffFile: string, files: string[]): Mutant[] {
   if (stdout.trim() === "") return [];
   const mutants: (CargoMutant & { diff: string })[] = JSON.parse(stdout);
   return mutants.map((mutant) => ({
+    name: mutant.name,
     ...describeMutant(mutant, readSource(mutant.file)),
     mutatedSource: applyDiff(mutant.file, mutant.diff),
   }));

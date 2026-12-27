@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -9,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Badge } from "../src/mutation-score.ts";
 
 const MUTATION_CHECKS = join(import.meta.dirname, "..");
 const MAIN_BRANCH = "main";
@@ -21,6 +23,8 @@ interface CheckResult {
 /** A small TypeScript repo in git, tested with vitest. */
 export class SampleRepo {
   readonly directory = mkdtempSync(join(tmpdir(), "sample-repo-"));
+  readonly #resultsDirectory = mkdtempSync(join(tmpdir(), "sample-results-"));
+  readonly #scoreFile = join(this.#resultsDirectory, "mutation-score.json");
 
   constructor(files: Record<string, string>) {
     this.#installPackages();
@@ -76,6 +80,21 @@ export class SampleRepo {
       [MAIN_BRANCH],
       environment,
     );
+  }
+
+  measureMutationScore(): CheckResult {
+    return this.#runCheck("measure-mutation-score-cli.ts", [
+      this.#scoreFile,
+      join(this.#resultsDirectory, "earlier-results.json"),
+    ]);
+  }
+
+  hasMutationScore(): boolean {
+    return existsSync(this.#scoreFile);
+  }
+
+  readMutationScore(): Badge {
+    return JSON.parse(readFileSync(this.#scoreFile, "utf8"));
   }
 
   checkUnfinishedWorkWithoutTickets(): CheckResult {

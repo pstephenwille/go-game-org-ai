@@ -11,13 +11,18 @@ function explains(exception: Exception, survivor: Survivor): boolean {
   );
 }
 
+export function isException(
+  survivor: Survivor,
+  exceptions: Exception[],
+): boolean {
+  return exceptions.some((exception) => explains(exception, survivor));
+}
+
 export function findUnexplained(
   survivors: Survivor[],
   exceptions: Exception[],
 ): Survivor[] {
   return survivors.filter(
-    (survivor) =>
-      !survivor.isUnfinished &&
-      !exceptions.some((exception) => explains(exception, survivor)),
+    (survivor) => !survivor.isUnfinished && !isException(survivor, exceptions),
   );
 }
