@@ -30,7 +30,7 @@ The website's tests run in a browser, where every mutant takes much longer: tryi
 - The **baseline** tries every mutant, split evenly over ten machines, and combines their results. It is refused when a part is missing or the parts don't add up to all the mutants.
 - After that, each run tries only the mutants whose own code or tests changed, on one machine.
 - A missed mutant is tried again only when a new or edited test reaches it. Some browser tests end while a page is still loading, so on a slower machine they reach more code. Stryker takes that for new coverage, and one run with no changes spent 20 minutes on it.
-- For code that runs once, that is any new or edited test. The website has 38 missed mutants of that kind, and each needs nearly every test. A run after a test was added took 14 minutes in a trial on 2026-12-28, and the next one, with nothing changed, took 1.5.
+- For code that runs once, that is any new or edited test. The website has 38 missed mutants of that kind, and each needs nearly every test. A run after a merge that added or edited 19 tests took 45 minutes on 2026-12-28, and a run with nothing changed took 1.5. About 80% of the work goes to missed mutants that stay missed, because each runs every test that reaches it.
 - After a package upgrade, it also tries the mutants in the source files that import the package. A file that imports one of those has tests of its own, and every test runs on every upgrade anyway. An upgrade of a package that no source file imports, such as Vite, Vitest or the domain package, adds nothing.
 - There is a new baseline when `mutation-checks/` changes, when the saved results are gone, or when someone starts the run by hand and asks for every mutant.
 
