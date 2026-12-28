@@ -19,6 +19,7 @@ The check of changed lines (ADR 0004) says nothing about older code. So after ev
 - `cargo-mutants` tries every mutant each time, which takes a few minutes. Stryker tries only the mutants whose own code or tests changed, and keeps the other results in GitHub's cache. Without them, such as after a week without a merge, it tries every mutant.
 - An upgrade of any package, shared or not, makes the next run try every mutant too, because Stryker can't tell which results a package changes. The saved results belong to one `pnpm-lock.yaml`, so this holds whoever upgrades, and the runs after a failed one still start from nothing. A change to `mutation-checks/` does the same.
 - Mutants that ran out of time are tried again in the next run, in case a database was only slow.
+- A missed mutant of code that runs once, when its file loads, is tried again whenever any test is added or edited. Stryker can't tell which tests cover such code, and would otherwise keep the old result for good.
 - The job that runs the repo's code can't write to the repo. A second job, which runs none of it, publishes the score.
 - A failed run leaves the last score in place.
 
@@ -29,6 +30,7 @@ The website's tests run in a browser, where every mutant takes much longer: tryi
 - The **baseline** tries every mutant, split evenly over ten machines, and combines their results. It is refused when a part is missing or the parts don't add up to all the mutants.
 - After that, each run tries only the mutants whose own code or tests changed, on one machine.
 - A missed mutant is tried again only when a new or edited test reaches it. Some browser tests end while a page is still loading, so on a slower machine they reach more code. Stryker takes that for new coverage, and one run with no changes spent 20 minutes on it.
+- For code that runs once, that is any new or edited test. The website has 38 missed mutants of that kind, and each needs nearly every test. A run after a test was added took 14 minutes in a trial on 2026-12-28, and the next one, with nothing changed, took 1.5.
 - After a package upgrade, it also tries the mutants in the source files that import the package. A file that imports one of those has tests of its own, and every test runs on every upgrade anyway. An upgrade of a package that no source file imports, such as Vite, Vitest or the domain package, adds nothing.
 - There is a new baseline when `mutation-checks/` changes, when the saved results are gone, or when someone starts the run by hand and asks for every mutant.
 
