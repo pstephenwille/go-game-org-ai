@@ -2,7 +2,7 @@ name: Upgrade shared packages
 description: Moves the calling repo to the newest versions of the org's packages if its checks pass with them. If they don't, opens an issue and has an AI agent try to repair the repo
 inputs:
   token:
-    description: The calling workflow's token. It needs to write actions, contents, issues and pull requests, and read checks and packages
+    description: The calling workflow's token. It needs to write actions, contents, issues and pull requests, and read checks and packages. If the default branch requires checks, it also needs to write statuses
     required: true
   release-workflow:
     description: The workflow that deploys or publishes the repo after an upgrade
