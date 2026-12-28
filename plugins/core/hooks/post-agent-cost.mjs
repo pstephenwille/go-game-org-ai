@@ -257,6 +257,8 @@ var SURVIVORS = [
   /The tests ran out of time when these changes were made to the lines this branch changed/g,
   /Add a test that fails for each one\. Take what it expects from the spec/g
 ];
+var JOB_NAME = "changed-mutants";
+var LISTED_SURVIVOR = /- [^\s:]+\.\w+:\d+: (?:replace|delete) /g;
 var PASSED = [
   /The tests catch every mutant (?:that was tried )?of the lines this branch changed/g,
   /mutants of the lines this branch changed, which are allowed:/g,
@@ -274,7 +276,10 @@ function findLastIndex(text2, patterns) {
 }
 function readCheckOutcome(output) {
   if (output.includes(SOURCE_CODE_OF_THE_CHECK)) return void 0;
-  const lastSurvivors = findLastIndex(output, SURVIVORS);
+  const lastSurvivors = findLastIndex(
+    output,
+    output.includes(JOB_NAME) ? [...SURVIVORS, LISTED_SURVIVOR] : SURVIVORS
+  );
   const lastPass = findLastIndex(output, PASSED);
   if (lastSurvivors === lastPass) return void 0;
   return lastSurvivors > lastPass ? "survivors" : "passed";
