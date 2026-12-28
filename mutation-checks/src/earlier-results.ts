@@ -15,6 +15,18 @@ export function forgetUnsettledResults(resultsFile: string): void {
   writeFileSync(resultsFile, JSON.stringify(report));
 }
 
+export function findUnchangedFiles(resultsFile: string): string[] {
+  const { files }: StrykerReport = JSON.parse(
+    readFileSync(resultsFile, "utf8"),
+  );
+  return Object.entries(files)
+    .filter(
+      ([file, { source }]) =>
+        existsSync(file) && readFileSync(file, "utf8") === source,
+    )
+    .map(([file]) => file);
+}
+
 /**
  * A browser test that ends while a page is still loading reaches more code on
  * a slower machine. Stryker takes that for new coverage and tries the missed
