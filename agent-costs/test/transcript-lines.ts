@@ -75,6 +75,36 @@ export function resultLine(toolUseId: string, at: string, content = "") {
   };
 }
 
+export function startedInBackgroundLine(toolUseId: string, at: string) {
+  return {
+    ...resultLine(toolUseId, at, "Command running in background"),
+    toolUseResult: { backgroundTaskId: "background-1" },
+  };
+}
+
+function describeEnd(toolUseId: string): string {
+  return `<task-notification>\n<tool-use-id>${toolUseId}</tool-use-id>\n<status>completed</status>\n</task-notification>`;
+}
+
+/** How Claude Code records that a background command ended while the agent was working. */
+export function endedWhileWorkingLine(toolUseId: string, at: string) {
+  return {
+    type: "attachment",
+    timestamp: at,
+    attachment: { type: "queued_command", prompt: describeEnd(toolUseId) },
+  };
+}
+
+/** How Claude Code records that a background command ended after the agent had stopped. */
+export function endedWhileStoppedLine(toolUseId: string, at: string) {
+  return {
+    type: "user",
+    promptId: `end-of-${toolUseId}`,
+    timestamp: at,
+    message: { content: describeEnd(toolUseId) },
+  };
+}
+
 export function bash(command: string) {
   return { name: "Bash", input: { command } };
 }

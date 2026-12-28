@@ -139,6 +139,7 @@ var CODE_REPOS = [
 var OTHER_REPOS = ["go-game-domain", "go-game-org-ai"];
 var MOST_RECENT_PULL_REQUESTS = 100;
 var CLOCK_DIFFERENCE_IN_MILLISECONDS = 5e3;
+var LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS = 60 * 6e4;
 var SELECTS_NO_PULL_REQUEST = /\bgh\s+pr\s+merge\s*(?:$|[-;&|\n$"'])/;
 function runGh(...ghArguments) {
   return execFileSync("gh", ghArguments, { encoding: "utf8" });
@@ -159,15 +160,16 @@ function listMerged(repo) {
     )
   );
 }
-function isDuring({ at, endedAt }, { mergedAt }) {
+function isDuring({ at, endedAt = at + LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS }, { mergedAt }) {
   const time = Date.parse(mergedAt);
   return at - CLOCK_DIFFERENCE_IN_MILLISECONDS <= time && time <= endedAt + CLOCK_DIFFERENCE_IN_MILLISECONDS;
 }
-function isMergedBy({ command }, { number, url, headRefName }, sessionText) {
+function isMergedBy({ command, endedAt }, { number, url, headRefName }, sessionText) {
   const words = command.split(/[\s;&|"']+/);
   if (words.includes(headRefName) || words.includes(url)) return true;
   const cameUp = sessionText.includes(url) || sessionText.includes(headRefName);
-  return cameUp && (words.includes(String(number)) || SELECTS_NO_PULL_REQUEST.test(command));
+  const mayStandForIt = endedAt !== void 0 && SELECTS_NO_PULL_REQUEST.test(command);
+  return cameUp && (words.includes(String(number)) || mayStandForIt);
 }
 function findMergesOf({ mergeCommands, text: text2 }) {
   return [...CODE_REPOS, ...OTHER_REPOS].flatMap(listMerged).filter(({ mergedBy }) => !mergedBy?.is_bot).filter(
@@ -333,8 +335,8 @@ function listMergeCommands(toolCall) {
 
 // src/session.ts
 var NO_MODEL = "<synthetic>";
-var LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS = 60 * 6e4;
 var MERGES_LATER = /\s--auto\b/;
+var ENDED_IN_BACKGROUND = /<task-notification>[\s\S]*?<tool-use-id>([^<]+)<\/tool-use-id>[\s\S]*?<status>/g;
 var TYPES_WITH_WORK = ["user", "assistant", "attachment"];
 function parseLines(text2) {
   const complete = text2.slice(0, text2.lastIndexOf("\n") + 1);
@@ -345,6 +347,16 @@ function parseLines(text2) {
 function listToolCalls({ message }) {
   if (!message || typeof message.content === "string") return [];
   return message.content.filter(({ type }) => type === "tool_use");
+}
+function listEndedInBackground({
+  message,
+  attachment
+}) {
+  const text2 = attachment ? attachment.prompt : message?.content;
+  if (typeof text2 !== "string") return [];
+  return [...text2.matchAll(ENDED_IN_BACKGROUND)].map(
+    ([, toolUseId]) => toolUseId
+  );
 }
 function readText({ content = "" }) {
   return typeof content === "string" ? content : content.map(({ text: text2 = "" }) => text2).join("\n");
@@ -433,8 +445,7 @@ var SessionReader = class {
       this.#responseOfTool.set(toolCall.id ?? "", response);
       if (changesCode(toolCall)) response.changesCode = true;
       for (const command of listMergeCommands(toolCall)) {
-        const endedAt = at + LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS;
-        const mergeCommand = { at, command, endedAt };
+        const mergeCommand = { at, command };
         this.#mergeCommands.push(mergeCommand);
         this.#mergeCommandOfTool.set(toolCall.id ?? "", mergeCommand);
       }
@@ -450,15 +461,22 @@ var SessionReader = class {
       if (outcome) this.#mutationChecks.push({ at, outcome });
     }
   }
-  #readEndOfMerge({ message, toolUseResult }, at) {
+  #readEndOfMerge(line, at) {
+    for (const toolUseId of listEndedInBackground(line)) {
+      this.#endMerge(toolUseId, at);
+    }
+    const { message, toolUseResult } = line;
     if (!message || typeof message.content === "string") return;
     const isInBackground = typeof toolUseResult === "object" && toolUseResult.backgroundTaskId;
     if (isInBackground) return;
     for (const { type, tool_use_id = "" } of message.content) {
-      const mergeCommand = this.#mergeCommandOfTool.get(tool_use_id);
-      if (type !== "tool_result" || !mergeCommand) continue;
-      if (!MERGES_LATER.test(mergeCommand.command)) mergeCommand.endedAt = at;
+      if (type === "tool_result") this.#endMerge(tool_use_id, at);
     }
+  }
+  #endMerge(toolUseId, at) {
+    const mergeCommand = this.#mergeCommandOfTool.get(toolUseId);
+    if (!mergeCommand || MERGES_LATER.test(mergeCommand.command)) return;
+    mergeCommand.endedAt = at;
   }
   /** Claude Code writes one line for each block of a reply, all with the usage of the whole reply. */
   #addCall(response, call) {
