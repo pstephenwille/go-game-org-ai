@@ -15,7 +15,7 @@ After an agent merges a pull request in the engine, Players, Gameplay, the websi
 
 The comment also says how much of the cost went to **mutation fixes**: the work from a mutation check that finds survivors until the check passes (ADR 0004). It is part of the total, and $0 when no check found any.
 
-- It starts when the agent sees the list of survivors, in the check's own output or in GitHub's log. A failed `changed-mutants` job alone doesn't start it, because the job can fail for other reasons.
+- It starts when the agent sees the list of survivors, in the check's own output or in GitHub's log. A failed `changed-mutants` job alone doesn't start it, because the job can fail for other reasons. The survivors' own lines are enough if the output also names that job, since an agent may filter the log. Without the name they aren't, because the log of a mutation score lists older survivors the same way.
 - It ends when the agent sees that the check passed, locally or on GitHub, or else at the merge.
 - The Rust and TypeScript checks print the same text, so both are read the same way. **Changing the wording in `mutation-checks/src/describe-result.ts` means changing `agent-costs/src/mutation-fixes.ts` too.**
 

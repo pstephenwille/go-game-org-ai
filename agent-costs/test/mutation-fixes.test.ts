@@ -10,6 +10,9 @@ Add a test that fails for each one. Take what it expects from the spec or glossa
 const TYPESCRIPT_SURVIVORS = `No test fails when these changes are made to the lines this branch changed:
 - src/shop.ts:2: replace total > 100 with total >= 100
     return total > 100;`;
+const FILTERED_LOG_OF_THE_FAILED_JOB = `changed-mutants failure
+check success
+38:- src/shop.ts:2: replace total > 100 with total >= 100`;
 const PASSED =
   "The tests catch every mutant that was tried of the lines this branch changed.";
 
@@ -23,6 +26,10 @@ describe("What an agent sees of a mutation check shows survivors when it is", ()
         /^/gm,
         "changed-mutants\tRun check\t2027-01-01T10:00:00Z ",
       ),
+    "only the survivors' lines of the failed job's log":
+      FILTERED_LOG_OF_THE_FAILED_JOB,
+    "a deleted operator in the failed job's log":
+      "changed-mutants\tfail\t30s\n- src/scoring.rs:12: delete ! in is_winner",
     "the output inside a background task's report": JSON.stringify({
       text: TYPESCRIPT_SURVIVORS,
     }),
@@ -48,6 +55,7 @@ describe("What an agent sees of a mutation check shows that it passed when it is
     "GitHub's list of checks as data":
       '{"name":"changed-mutants","conclusion":"SUCCESS"}',
     "survivors followed by a pass": `${RUST_SURVIVORS}\n${PASSED}`,
+    "the failed job's survivors followed by a pass": `${FILTERED_LOG_OF_THE_FAILED_JOB}\nchanged-mutants\tpass\t2m3s`,
   };
   for (const [name, output] of Object.entries(outputs)) {
     test(name, () => {
@@ -64,6 +72,8 @@ describe("What an agent sees says nothing about a mutation check when it is", ()
       "return `No test fails when these changes are made to the lines this branch changed:\\n${listSurvivors(survivors)}`;",
     "a check that is still running": "changed-mutants\tpending\t0",
     "a check that failed without saying why": "changed-mutants\tfail\t30s",
+    "the log of a score run, which lists what the tests miss in older code":
+      "The tests catch 95 of 96 mutants. They miss:\n- src/shop.ts:2: replace total > 100 with total >= 100",
   };
   for (const [name, output] of Object.entries(outputs)) {
     test(name, () => {

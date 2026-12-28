@@ -12,6 +12,12 @@ const SURVIVORS = [
   /The tests ran out of time when these changes were made to the lines this branch changed/g,
   /Add a test that fails for each one\. Take what it expects from the spec/g,
 ];
+/**
+ * An agent may filter the failed job's log down to the survivors. The log of a mutation score lists
+ * them the same way, and never names this job.
+ */
+const JOB_NAME = "changed-mutants";
+const LISTED_SURVIVOR = /- [^\s:]+\.\w+:\d+: (?:replace|delete) /g;
 const PASSED = [
   /The tests catch every mutant (?:that was tried )?of the lines this branch changed/g,
   /mutants of the lines this branch changed, which are allowed:/g,
@@ -31,7 +37,10 @@ function findLastIndex(text: string, patterns: RegExp[]): number {
 
 export function readCheckOutcome(output: string): CheckOutcome | undefined {
   if (output.includes(SOURCE_CODE_OF_THE_CHECK)) return undefined;
-  const lastSurvivors = findLastIndex(output, SURVIVORS);
+  const lastSurvivors = findLastIndex(
+    output,
+    output.includes(JOB_NAME) ? [...SURVIVORS, LISTED_SURVIVOR] : SURVIVORS,
+  );
   const lastPass = findLastIndex(output, PASSED);
   if (lastSurvivors === lastPass) return undefined;
   return lastSurvivors > lastPass ? "survivors" : "passed";
