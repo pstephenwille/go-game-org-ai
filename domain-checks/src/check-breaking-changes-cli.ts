@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { findBreakingChanges } from "./breaking-changes.ts";
+import { findTermsRemovedTooEarly } from "./formal-model-changes.ts";
 import { formatProblem } from "./problem.ts";
 import { fetchLatestPublished } from "./published-package.ts";
 import { signalsBreakingChange } from "./version-signal.ts";
@@ -16,6 +17,15 @@ if (!published) {
     `${name} has no published version, so there is nothing to compare.`,
   );
   process.exit(0);
+}
+
+const termsRemovedTooEarly = findTermsRemovedTooEarly(
+  published.directory,
+  domainDirectory,
+);
+if (termsRemovedTooEarly.length > 0) {
+  console.error(termsRemovedTooEarly.map(formatProblem).join("\n"));
+  process.exit(1);
 }
 
 const problems = await findBreakingChanges(

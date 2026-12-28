@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAsyncApi } from "./asyncapi.ts";
 import { eventsAsOpenApi } from "./events-as-openapi.ts";
+import { findDeprecatedTermsRemoved } from "./formal-model-changes.ts";
 import { bundleOpenApi } from "./openapi.ts";
 import type { Problem } from "./problem.ts";
 
@@ -60,7 +61,10 @@ export async function findBreakingChanges(
   candidateDirectory: string,
 ): Promise<Problem[]> {
   const workDirectory = mkdtempSync(join(tmpdir(), "breaking-changes-"));
-  const problems: Problem[] = [];
+  const problems = findDeprecatedTermsRemoved(
+    publishedDirectory,
+    candidateDirectory,
+  );
   try {
     for (const file of globSync("contracts/*/{openapi,asyncapi}.yaml", {
       cwd: publishedDirectory,
