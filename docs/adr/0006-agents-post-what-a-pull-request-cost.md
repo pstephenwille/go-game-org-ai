@@ -31,7 +31,7 @@ The repair agent (ADR 0003) runs in GitHub's workflow, where our own code merges
 ## How it works
 
 - A Stop hook runs after each response, in a process of its own, so no response waits for it. It does nothing in a session without a `gh pr merge` command.
-- It asks GitHub which pull requests were merged, and matches them to the session's merge commands by time and by number, branch or address. A command alone doesn't show whether the merge succeeded.
+- It asks GitHub which pull requests were merged, and matches them to the session's merge commands by time and by number, branch or address. A command alone doesn't show whether the merge succeeded. A command that names its pull request by a variable matches only what was merged before the command ended, because another session may merge something at the same time.
 - It keeps which replies it has counted, by their ids, in the plugin's data folder on that computer. Pull requests merged before the first run get no comment.
 - The cost comes from the tokens in Claude Code's transcripts, at the API's list prices in `agent-costs/src/list-prices.ts`. A model that isn't on the list is named as left out, not guessed.
 - The comment holds only costs, model names and token counts, because the pull requests are public and the conversation isn't.
@@ -48,4 +48,6 @@ The repair agent (ADR 0003) runs in GitHub's workflow, where our own code merges
 - Claude Code's transcript format isn't a public contract, so an update can break this. Before the release, a dry run over the transcripts of past sessions found 311 of 327 merged pull requests. Of the missing ones that were traced, one was merged by GitHub's bot, and no transcript shows a merge command for the rest.
 - When a session works on two pull requests at once, all its work during a fix counts as fixing.
 - A clone counts only once it has version 0.5.0 of the plugin or later.
-- A merge that finishes more than an hour after its command started in the background isn't noticed.
+- A merge that finishes more than an hour after its command started isn't noticed, unless the command ran in the background and the transcript says when it ended.
+- When two sessions merge by a variable in the same minutes, one can still count the other's pull request, if it came up in both.
+- Only `gh pr merge` in the command itself is noticed. A merge through `gh api`, or by a script file that the command runs, isn't, and its cost counts toward the session's next merge.

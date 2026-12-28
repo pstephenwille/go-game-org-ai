@@ -31,8 +31,8 @@ export interface AgentResponse {
 export interface MergeCommand {
   at: number;
   command: string;
-  /** A guess when the command went on in the background, or asked GitHub to merge later. */
-  endedAt: number;
+  /** Not known while the command runs, or when it asked GitHub to merge later. */
+  endedAt?: number;
 }
 
 export interface Session {
@@ -64,6 +64,7 @@ interface TranscriptLine {
   attachment?: {
     type: string;
     came?: { requestId?: string; usage?: TokenUsage };
+    prompt?: unknown;
   };
 }
 
@@ -74,8 +75,9 @@ interface Subagent {
 
 /** Claude Code's own entries for errors and interruptions, which cost nothing. */
 const NO_MODEL = "<synthetic>";
-const LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS = 60 * 60_000;
 const MERGES_LATER = /\s--auto\b/;
+const ENDED_IN_BACKGROUND =
+  /<task-notification>[\s\S]*?<tool-use-id>([^<]+)<\/tool-use-id>[\s\S]*?<status>/g;
 
 /** The other types include raw copies of the same messages, without a time. */
 const TYPES_WITH_WORK = ["user", "assistant", "attachment"];
@@ -95,6 +97,18 @@ function parseLines(text: string): TranscriptLine[] {
 function listToolCalls({ message }: TranscriptLine): ToolCall[] {
   if (!message || typeof message.content === "string") return [];
   return message.content.filter(({ type }) => type === "tool_use");
+}
+
+/** Claude Code says that a background command ended in a message or, while the agent works, in an attachment. */
+function listEndedInBackground({
+  message,
+  attachment,
+}: TranscriptLine): string[] {
+  const text = attachment ? attachment.prompt : message?.content;
+  if (typeof text !== "string") return [];
+  return [...text.matchAll(ENDED_IN_BACKGROUND)].map(
+    ([, toolUseId]) => toolUseId,
+  );
 }
 
 function readText({ content = "" }: ToolResult): string {
@@ -197,8 +211,7 @@ class SessionReader {
       this.#responseOfTool.set(toolCall.id ?? "", response);
       if (changesCode(toolCall)) response.changesCode = true;
       for (const command of listMergeCommands(toolCall)) {
-        const endedAt = at + LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS;
-        const mergeCommand = { at, command, endedAt };
+        const mergeCommand = { at, command };
         this.#mergeCommands.push(mergeCommand);
         this.#mergeCommandOfTool.set(toolCall.id ?? "", mergeCommand);
       }
@@ -216,16 +229,24 @@ class SessionReader {
     }
   }
 
-  #readEndOfMerge({ message, toolUseResult }: TranscriptLine, at: number) {
+  #readEndOfMerge(line: TranscriptLine, at: number) {
+    for (const toolUseId of listEndedInBackground(line)) {
+      this.#endMerge(toolUseId, at);
+    }
+    const { message, toolUseResult } = line;
     if (!message || typeof message.content === "string") return;
     const isInBackground =
       typeof toolUseResult === "object" && toolUseResult.backgroundTaskId;
     if (isInBackground) return;
     for (const { type, tool_use_id = "" } of message.content) {
-      const mergeCommand = this.#mergeCommandOfTool.get(tool_use_id);
-      if (type !== "tool_result" || !mergeCommand) continue;
-      if (!MERGES_LATER.test(mergeCommand.command)) mergeCommand.endedAt = at;
+      if (type === "tool_result") this.#endMerge(tool_use_id, at);
     }
+  }
+
+  #endMerge(toolUseId: string, at: number): void {
+    const mergeCommand = this.#mergeCommandOfTool.get(toolUseId);
+    if (!mergeCommand || MERGES_LATER.test(mergeCommand.command)) return;
+    mergeCommand.endedAt = at;
   }
 
   /** Claude Code writes one line for each block of a reply, all with the usage of the whole reply. */

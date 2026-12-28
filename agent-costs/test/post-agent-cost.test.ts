@@ -16,7 +16,10 @@ import {
   asTranscript,
   bash,
   describeUsage,
+  endedWhileStoppedLine,
+  endedWhileWorkingLine,
   resultLine,
+  startedInBackgroundLine,
   userLine,
 } from "./transcript-lines.ts";
 
@@ -351,6 +354,81 @@ test("Of two pull requests merged with no work in between, the second says that 
   assert.deepEqual(session.listCosts(), [
     "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
     "go-game-engine/pull/8 Agent cost: counted with the pull request that the agent merged just before this one.",
+  ]);
+});
+
+describe("When a merge command that names its pull request by a variable runs in the background", () => {
+  const MERGE_TOOL = "tool-1";
+
+  function sessionMergingInBackground(): FakeSession {
+    return new FakeSession()
+      .add(userLine("prompt-1", at(1)))
+      .add(
+        assistantLine({
+          id: "merges",
+          at: at(1),
+          tokens: FIFTY_CENTS,
+          tools: [{ id: MERGE_TOOL, ...bash("gh pr merge $number --squash") }],
+        }),
+      )
+      .add(startedInBackgroundLine(MERGE_TOOL, at(1)))
+      .add({ type: "pr-link", timestamp: at(1), prUrl: `${ENGINE}7` });
+  }
+
+  for (const [when, endedLine] of [
+    ["while the agent is working", endedWhileWorkingLine],
+    ["after the agent stopped", endedWhileStoppedLine],
+  ] as const) {
+    test(`the pull request it merged gets its cost once the command ends ${when}`, () => {
+      const session = sessionMergingInBackground()
+        .mergeElsewhere(20, `${ENGINE}7`)
+        .add(endedLine(MERGE_TOOL, at(21)))
+        .stop();
+
+      assert.deepEqual(session.listCosts(), [
+        "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
+      ]);
+    });
+  }
+
+  test("a pull request that another session merges after the command ended gets no comment, even if this session has read about it", () => {
+    const session = sessionMergingInBackground()
+      .add(endedWhileWorkingLine(MERGE_TOOL, at(3)))
+      .mergeElsewhere(20, `${ENGINE}7`)
+      .stop();
+
+    assert.deepEqual(session.listComments(), []);
+  });
+
+  test("no pull request gets a comment until the command ends, because another session may have merged it", () => {
+    const session = sessionMergingInBackground()
+      .mergeElsewhere(20, `${ENGINE}7`)
+      .stop();
+    assert.deepEqual(session.listComments(), []);
+
+    session.add(endedWhileStoppedLine(MERGE_TOOL, at(21))).stop();
+
+    assert.equal(session.listComments().length, 1);
+  });
+});
+
+test("A merge command in the background that names its pull request posts the cost before the command ends", () => {
+  const session = new FakeSession()
+    .add(userLine("prompt-1", at(1)))
+    .add(
+      assistantLine({
+        id: "merges",
+        at: at(1),
+        tokens: FIFTY_CENTS,
+        tools: [{ id: "tool-1", ...bash("gh pr merge replay --squash") }],
+      }),
+    )
+    .add(startedInBackgroundLine("tool-1", at(1)))
+    .mergeElsewhere(20, `${ENGINE}7`, "replay")
+    .stop();
+
+  assert.deepEqual(session.listCosts(), [
+    "go-game-engine/pull/7 Agent cost: about $0.50, including $0 for mutation fixes",
   ]);
 });
 

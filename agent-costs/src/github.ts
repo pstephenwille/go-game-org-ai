@@ -15,6 +15,7 @@ const OTHER_REPOS = ["go-game-domain", "go-game-org-ai"];
 const MOST_RECENT_PULL_REQUESTS = 100;
 /** The clocks of GitHub and this computer differ a little. */
 const CLOCK_DIFFERENCE_IN_MILLISECONDS = 5_000;
+const LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS = 60 * 60_000;
 const SELECTS_NO_PULL_REQUEST = /\bgh\s+pr\s+merge\s*(?:$|[-;&|\n$"'])/;
 
 interface MergedPullRequest {
@@ -47,7 +48,7 @@ function listMerged(repo: string): MergedPullRequest[] {
 }
 
 function isDuring(
-  { at, endedAt }: MergeCommand,
+  { at, endedAt = at + LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS }: MergeCommand,
   { mergedAt }: MergedPullRequest,
 ): boolean {
   const time = Date.parse(mergedAt);
@@ -57,19 +58,22 @@ function isDuring(
   );
 }
 
-/** Another session may merge at the same time, so a number or a variable is not enough by itself. */
+/**
+ * Another session may merge at the same time, so a number or a variable is not
+ * enough by itself. While nobody knows when the command ends, a variable could
+ * stand for anything merged since, so it matches nothing yet.
+ */
 function isMergedBy(
-  { command }: MergeCommand,
+  { command, endedAt }: MergeCommand,
   { number, url, headRefName }: MergedPullRequest,
   sessionText: string,
 ): boolean {
   const words = command.split(/[\s;&|"']+/);
   if (words.includes(headRefName) || words.includes(url)) return true;
   const cameUp = sessionText.includes(url) || sessionText.includes(headRefName);
-  return (
-    cameUp &&
-    (words.includes(String(number)) || SELECTS_NO_PULL_REQUEST.test(command))
-  );
+  const mayStandForIt =
+    endedAt !== undefined && SELECTS_NO_PULL_REQUEST.test(command);
+  return cameUp && (words.includes(String(number)) || mayStandForIt);
 }
 
 export function findMergesOf({ mergeCommands, text }: Session): Merge[] {
