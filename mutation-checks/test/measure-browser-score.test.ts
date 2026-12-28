@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import { SampleRepo } from "./sample-repo.ts";
 
@@ -189,6 +192,70 @@ test("there is a currency", () => {
     assert.ok(afterUpgrade.reused > 0, "the other file keeps its results");
     assert.ok(afterUpgrade.reused < afterUpgrade.total);
     assert.equal(afterThat.reused, afterThat.total);
+  });
+});
+
+describe("An old test, when a new test reaches a mutant that the old one missed", () => {
+  const RUNS_WITHOUT_A_MUTANT = 1;
+
+  function repoWithRecordedTest() {
+    const runsFile = join(mkdtempSync(join(tmpdir(), "test-runs-")), "runs");
+    const repo = repoTestedInBrowser();
+    repo.write({
+      "test/discount.test.ts": `import { appendFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { isDiscounted } from "../src/discount.ts";
+
+test("a total over 100 is discounted", () => {
+  appendFileSync(${JSON.stringify(runsFile)}, ".");
+  expect(isDiscounted(101)).toBe(true);
+});
+`,
+    });
+    for (const part of ["1/2", "2/2"]) repo.measureBrowserScore("part", part);
+    repo.measureBrowserScore("combine");
+    assert.notEqual(repo.readMutationScore().message, "100%");
+    repo.write({
+      "test/large-total.test.ts": discountTest
+        .replace("only a total over 100", "a large total")
+        .replace("  expect(isDiscounted(100)).toBe(false);\n", ""),
+    });
+    return {
+      repo,
+      countRunsOfOldTest(measure: () => void): number {
+        writeFileSync(runsFile, "");
+        measure();
+        return readFileSync(runsFile, "utf8").length;
+      },
+    };
+  }
+
+  test("doesn't run with the mutant again, and the next score run still reuses the result", () => {
+    const { repo, countRunsOfOldTest } = repoWithRecordedTest();
+
+    const runs = countRunsOfOldTest(() => {
+      const { passes, output } = repo.measureBrowserScore("changes");
+      assert.equal(passes, true, output);
+      const { reused, total } = countReused(output);
+      assert.ok(reused < total, "the missed mutants are tried again");
+    });
+
+    assert.equal(runs, RUNS_WITHOUT_A_MUTANT);
+    const { reused, total } = countReused(
+      repo.measureBrowserScore("changes").output,
+    );
+    assert.equal(reused, total);
+  });
+
+  test("runs with the mutant again when the code of the mutant's file changed too", () => {
+    const { repo, countRunsOfOldTest } = repoWithRecordedTest();
+    repo.write({
+      "src/discount.ts": `${discount}export const CURRENCY = "euro";\n`,
+    });
+
+    const runs = countRunsOfOldTest(() => repo.measureBrowserScore("changes"));
+
+    assert.ok(runs > RUNS_WITHOUT_A_MUTANT);
   });
 });
 

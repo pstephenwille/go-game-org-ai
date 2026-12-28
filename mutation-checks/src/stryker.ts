@@ -10,7 +10,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChangedLinesByRepoPath } from "./changed-lines.ts";
 import type { PartResults } from "./combine-parts.ts";
-import { forgetUnsettledResults } from "./earlier-results.ts";
+import {
+  findUnchangedFiles,
+  forgetUnsettledResults,
+} from "./earlier-results.ts";
 import { countBrowserJobs, countJobs } from "./job-count.ts";
 import type { Part } from "./mutant-sample.ts";
 import { restoreAfter } from "./restore-files.ts";
@@ -18,6 +21,8 @@ import { SampleFiles } from "./sample-files.ts";
 import {
   CHANGED_LINES_IGNORER,
   type ChangedLinesOptions,
+  type EarlierResultsOptions,
+  NEW_TESTS_REPORTER,
   SAMPLE_REPORTER,
   type SampleLimits,
   type SampleOptions,
@@ -81,12 +86,23 @@ function configureStryker(
   const sampleOptions: SampleOptions = chosen
     ? { sample: { chosen, directory } }
     : {};
+  const hasEarlierResults =
+    earlierResultsFile !== undefined && existsSync(earlierResultsFile);
+  const earlierResultsOptions: EarlierResultsOptions = hasEarlierResults
+    ? {
+        earlierResults: {
+          file: earlierResultsFile,
+          unchangedFiles: findUnchangedFiles(earlierResultsFile),
+        },
+      }
+    : {};
   const incrementalOptions = earlierResultsFile
     ? { incremental: true, incrementalFile: earlierResultsFile }
     : {};
   return {
     ...changedLinesOptions,
     ...sampleOptions,
+    ...earlierResultsOptions,
     ...incrementalOptions,
     mutate: Object.keys(changedLines).map(matchExactly),
     plugins: [PLUGINS],
@@ -103,7 +119,7 @@ function configureStryker(
     cleanTempDir: "always",
     inPlace: testsRunInBrowser,
     disableTypeChecks: false,
-    reporters: ["json", SAMPLE_REPORTER],
+    reporters: ["json", SAMPLE_REPORTER, NEW_TESTS_REPORTER],
     jsonReporter: { fileName: join(directory, "report.json") },
     allowConsoleColors: false,
     warnings: { unknownOptions: false },

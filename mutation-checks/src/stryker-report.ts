@@ -11,6 +11,7 @@ export interface StrykerMutant {
   id: string;
   status: string;
   statusReason?: string;
+  mutatorName?: string;
   replacement?: string;
   location: SourceSpan;
   coveredBy?: string[];
@@ -19,7 +20,14 @@ export interface StrykerMutant {
 
 export type TestFiles = Record<
   string,
-  { tests: { id: string; name: string }[] }
+  {
+    source?: string;
+    tests: {
+      id: string;
+      name: string;
+      location?: { start: { line: number } };
+    }[];
+  }
 >;
 
 export interface StrykerReport {
