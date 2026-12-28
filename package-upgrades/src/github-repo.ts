@@ -15,6 +15,11 @@ import type {
   SharedPackage,
   Upgrade,
 } from "./repo.ts";
+import {
+  type BranchRule,
+  type CheckJob,
+  findPassedRequiredChecks,
+} from "./required-checks.ts";
 
 const PACKAGE_FILE = "package.json";
 const LOCK_FILE = "pnpm-lock.yaml";
@@ -115,10 +120,41 @@ export class GitHubRepo implements Repo {
     const runId = this.#findCheckRun();
     this.#lastCheckRun = runId;
     run("gh", "run", "watch", runId, "--interval", "10");
-    const { conclusion, url } = JSON.parse(
-      run("gh", "run", "view", runId, "--json", "conclusion,url"),
+    const {
+      conclusion,
+      url,
+      jobs,
+    }: { conclusion: string; url: string; jobs: CheckJob[] } = JSON.parse(
+      run("gh", "run", "view", runId, "--json", "conclusion,url,jobs"),
     );
-    return { passed: conclusion === "success", url };
+    const passed = conclusion === "success";
+    if (passed) this.#recordRequiredChecks(jobs, url);
+    return { passed, url };
+  }
+
+  /**
+   * GitHub doesn't count checks started by workflow_dispatch toward the ones that a branch requires,
+   * but it does count commit statuses.
+   */
+  #recordRequiredChecks(jobs: CheckJob[], url: string) {
+    const { repository, mainBranch } = this.#settings;
+    const rules: BranchRule[] = JSON.parse(
+      run("gh", "api", `repos/${repository}/rules/branches/${mainBranch}`),
+    );
+    const commit = run("git", "rev-parse", "HEAD");
+    for (const name of findPassedRequiredChecks(rules, jobs)) {
+      run(
+        "gh",
+        "api",
+        `repos/${repository}/statuses/${commit}`,
+        "--raw-field",
+        "state=success",
+        "--raw-field",
+        `context=${name}`,
+        "--raw-field",
+        `target_url=${url}`,
+      );
+    }
   }
 
   #findCheckRun(): string {

@@ -17,4 +17,5 @@ When the checks fail, the new version stays published, the other repos keep it, 
 - After a breaking contract change, an upgraded service and one still waiting may disagree. Contract changes should add the new form before removing the old.
 - An upgrade reaches the live site with nobody reviewing it, so it is only as safe as the repo's checks.
 - Repos call `actions/upgrade-shared-packages` and `actions/start-package-upgrades` at `main` rather than at a tag. Pinning them would bring back the drift they exist to end, so a change to either reaches every repo as soon as it merges.
+- A repo may require its checks on the main branch, so that GitHub refuses a merge without them. GitHub doesn't count checks that `workflow_dispatch` started, which is the only way an upgrade can start them. So once they pass, the upgrade records the required ones as statuses on its commit, and its workflow needs the permission `statuses: write`. GitHub can't exempt the workflow's token in a repo of a personal account.
 - One token, the secret `GO_GAME_CI_ACTIONS` in each publishing repo, can start workflows in the repos that upgrade. Upgrades stop starting when it expires.
