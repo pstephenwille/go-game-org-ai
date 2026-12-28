@@ -48,16 +48,18 @@ _Avoid_: Words not to use for it, separated by commas
 ## Using the checks
 
 ```yaml
-- uses: pstephenwille/go-game-org-ai/actions/validate-domain@v0.6.0
-- uses: pstephenwille/go-game-org-ai/actions/check-breaking-changes@v0.6.0
+- uses: pstephenwille/go-game-org-ai/actions/validate-domain@v0.14.0
+- uses: pstephenwille/go-game-org-ai/actions/check-breaking-changes@v0.14.0
   with:
     token: ${{ secrets.GITHUB_TOKEN }}
-- uses: pstephenwille/go-game-org-ai/actions/check-glossary-changes@v0.6.0
+- uses: pstephenwille/go-game-org-ai/actions/check-glossary-changes@v0.14.0
   with:
     token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
 `check-breaking-changes` compares contracts with the latest published version. A breaking change must raise the minor version before 1.0.0, and the major version after.
+
+It also compares the terms that each `contexts/<context>/model.ttl` defines under its own ontology's IRI. A published term can be removed only if the published version had already marked it `owl:deprecated true`, and removing it is a breaking change. A renamed term counts as removed. It doesn't notice a term whose meaning changed, such as a stricter SHACL rule.
 
 `check-glossary-changes` compares the glossaries with the latest published version. For each changed or removed term it lists the definitions that use the term's name or plural, so the reviewer knows which to reread. That list is advice. The check fails only when a glossary changed and the package's version is not newer than the published one, because the change would never be published.
 

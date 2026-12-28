@@ -1,5 +1,5 @@
 name: Check breaking changes
-description: Fails when contracts break compatibility with the latest published version and the package version does not signal it
+description: Fails when contracts break compatibility with the latest published version and the package version does not signal it, or when a published term of the formal model is removed before it was deprecated
 inputs:
   directory:
     description: The domain package's directory
