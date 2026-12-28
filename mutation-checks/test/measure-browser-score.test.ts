@@ -146,6 +146,37 @@ describe("The next mutation score of a repo whose tests run in a browser", () =>
     assert.equal(repo.readMutationScore().message, "100%");
   });
 
+  test("tries a missed mutant of code that runs once again when a test is added, and then keeps its result", () => {
+    const repo = repoTestedInBrowser();
+    const currencyTest = `import { expect, test } from "vitest";
+import { CURRENCY } from "../src/currency.ts";
+
+test("there is a currency", () => {
+  expect(CURRENCY).toBeDefined();
+});
+`;
+    repo.write({
+      "src/currency.ts": 'export const CURRENCY = "euro";\n',
+      "test/currency.test.ts": currencyTest,
+    });
+    for (const part of ["1/2", "2/2"]) repo.measureBrowserScore("part", part);
+    repo.measureBrowserScore("combine");
+    assert.notEqual(repo.readMutationScore().message, "100%");
+    repo.write({
+      "test/prices.test.ts": currencyTest
+        .replace("there is a currency", "prices are in euros")
+        .replace("toBeDefined()", 'toBe("euro")'),
+    });
+
+    repo.measureBrowserScore("changes");
+    assert.equal(repo.readMutationScore().message, "100%");
+
+    const { reused, total } = countReused(
+      repo.measureBrowserScore("changes").output,
+    );
+    assert.equal(reused, total);
+  });
+
   test("tries again the mutants of the files that import an upgraded package, once", () => {
     const repo = repoWithBaseline();
     repo.write({ "package.json": describePackages("2.0.0") });

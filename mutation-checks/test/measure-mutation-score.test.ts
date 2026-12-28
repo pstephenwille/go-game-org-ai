@@ -112,6 +112,58 @@ describe("Measuring the mutation score again after a merge", () => {
     assert.ok(Number(reused) > 0 && Number(reused) < Number(total), output);
   });
 
+  describe("after the tests missed a mutant in code that runs once, when its file loads", () => {
+    function repoWithMissedConstant(): SampleRepo {
+      const repo = repoWithTwoTestedFiles();
+      repo.write({ "src/currency.ts": 'export const CURRENCY = "euro";\n' });
+      repo.write({
+        "test/currency.test.ts": `import { expect, test } from "vitest";
+import { CURRENCY } from "../src/currency.ts";
+
+test("there is a currency", () => {
+  expect(CURRENCY).toBeDefined();
+});
+`,
+      });
+      const { output } = repo.measureMutationScore();
+      assert.match(output, /currency\.ts:1: replace "euro" with ""/);
+      return repo;
+    }
+    const strongTest = `import { expect, test } from "vitest";
+import { CURRENCY } from "../src/currency.ts";
+
+test("prices are in euros", () => {
+  expect(CURRENCY).toBe("euro");
+});
+`;
+
+    test("tries it again when a test is added", () => {
+      const repo = repoWithMissedConstant();
+      repo.write({ "test/prices.test.ts": strongTest });
+
+      repo.measureMutationScore();
+
+      assert.equal(repo.readMutationScore().message, "100%");
+    });
+
+    test("tries it again when a test is edited", () => {
+      const repo = repoWithMissedConstant();
+      repo.write({ "test/currency.test.ts": strongTest });
+
+      repo.measureMutationScore();
+
+      assert.equal(repo.readMutationScore().message, "100%");
+    });
+
+    test("reuses its result when nothing changed", () => {
+      const repo = repoWithMissedConstant();
+
+      const { output } = repo.measureMutationScore();
+
+      assert.match(output, /(\d+) of \1 mutant result\(s\) are reused/);
+    });
+  });
+
   test("notices a test that is gone", () => {
     const repo = repoWithTwoTestedFiles();
     repo.measureMutationScore();

@@ -1,3 +1,4 @@
+import type { MutantCoverage } from "@stryker-mutator/api/core";
 import {
   type DryRunOptions,
   type DryRunResult,
@@ -5,12 +6,33 @@ import {
   type MutantRunOptions,
   type MutantRunResult,
   MutantRunStatus,
+  type TestResult,
   type TestRunner,
   type TestRunnerCapabilities,
 } from "@stryker-mutator/api/test-runner";
 
 const NO_MUTANT = "none";
 const NO_COVERAGE = { static: {}, perTest: {} };
+
+/**
+ * Stryker can't tell which tests cover code that runs once, when its file loads,
+ * so it names none. It would then never try a missed mutant of that code again
+ * when a test is added. It runs every test for such a mutant, so every test covers it.
+ */
+function coverStaticMutantsByEveryTest(
+  { static: staticCoverage, perTest }: MutantCoverage,
+  tests: TestResult[],
+): MutantCoverage {
+  const staticMutants = Object.fromEntries(
+    Object.keys(staticCoverage).map((mutantId) => [mutantId, 1]),
+  );
+  return {
+    static: staticCoverage,
+    perTest: Object.fromEntries(
+      tests.map(({ id }) => [id, { ...staticMutants, ...perTest[id] }]),
+    ),
+  };
+}
 
 function describeFailure(result: MutantRunResult): string {
   switch (result.status) {
@@ -60,7 +82,13 @@ export class VerifiedTestRunner implements TestRunner {
     const result = await this.#testRunner.dryRun(options);
     if (result.status !== DryRunStatus.Complete) return result;
     const { mutantCoverage = NO_COVERAGE } = result;
-    return { ...result, mutantCoverage };
+    return {
+      ...result,
+      mutantCoverage: coverStaticMutantsByEveryTest(
+        mutantCoverage,
+        result.tests,
+      ),
+    };
   }
 
   async mutantRun(options: MutantRunOptions): Promise<MutantRunResult> {
