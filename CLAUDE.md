@@ -2,6 +2,10 @@
 
 The org's Claude Code plugin marketplace. `plugins/core` is enabled in every repo, so a change here affects every agent session.
 
+## Setup
+
+Once per clone: `claude plugin install core@go-game-org-ai --scope project`
+
 ## Commands
 
 - Validate: `claude plugin validate . && claude plugin validate plugins/core`
