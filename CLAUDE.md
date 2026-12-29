@@ -28,5 +28,6 @@ Once per clone: `claude plugin install core@go-game-org-ai --scope project`
 - `actions/upgrade-shared-packages`, `actions/start-package-upgrades` and `package-upgrades/` run in every repo from `main`, so a merge here takes effect everywhere at once (ADR 0002). `package-upgrades/` also starts the agent that repairs a failed upgrade and merges its own fix; keep its limits and its lack of GitHub access (ADR 0003).
 - `actions/check-changed-mutants`, `actions/check-unfinished-work` and `mutation-checks/` decide whether a repo's tests are good enough to merge (ADR 0004). Repos pin the action by version tag. The repair agent may not change a repo's `mutation-testing.json`.
 - `actions/measure-mutation-score`, `actions/measure-browser-mutation-score` (the website) and `actions/publish-mutation-score` keep each repo's mutation score current (ADR 0005). Repos pin them by version tag.
+- `actions/publish-agent-costs` sums up the posted costs for a badge (ADR 0006). It reads the comments by the wording in `agent-costs/src/describe-cost.ts`. `go-game-domain` pins it by version tag.
 - `mutation-checks` runs without its packages in a Rust repo, so only the TypeScript modules may import them. `src/stryker-plugins.ts` reaches into Stryker's vitest runner, so keep the versions exact and run the tests after an upgrade.
 - Engineering terms are defined in `GLOSSARY.md`.

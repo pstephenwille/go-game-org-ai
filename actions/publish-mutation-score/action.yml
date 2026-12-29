@@ -15,4 +15,4 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
-      run: bash "$GITHUB_ACTION_PATH/../../scripts/publish-mutation-score.sh" "$RUNNER_TEMP/mutation-score/mutation-score.json"
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/publish-badge.sh" "$RUNNER_TEMP/mutation-score/mutation-score.json" mutation-score
