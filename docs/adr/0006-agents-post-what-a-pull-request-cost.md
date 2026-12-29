@@ -37,10 +37,20 @@ The repair agent (ADR 0003) runs in GitHub's workflow, where our own code merges
 - The comment holds only costs, model names and token counts, because the pull requests are public and the conversation isn't.
 - Errors go to `post-agent-cost.log` in the plugin's data folder.
 
+## The summary
+
+`actions/publish-agent-costs` works out the median and the middle half of the posted costs, so that one unusually large pull request doesn't stretch them. A daily workflow in `go-game-domain` runs it, because the page that shows the badge is there. It puts the badge on that repo's `agent-costs` branch.
+
+- It covers pull requests merged in the last 30 days in the five code repos.
+- The comments are the only record. A file of costs in a repo would be a second copy to keep in step.
+- It reads only comments by the owner's account and GitHub's bot, because anyone can comment on a public pull request.
+- A pull request whose cost is counted with another one is left out.
+
 ## Considered Options
 
 - **Count when `gh pr merge` runs**: rejected. The response isn't finished, and a merge in the background or by a variable can't be read from the command.
 - **Let the agent write the comment**: rejected. It can't see its own token counts, and would have to remember to do it.
+- **Record how long the work took**: rejected. The time includes waiting for the owner, so it says little about the agent.
 
 ## Consequences
 

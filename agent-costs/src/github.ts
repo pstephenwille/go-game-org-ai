@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import type { PostedComment } from "./cost-summary.ts";
 import type { MergeCommand, Session } from "./session.ts";
 import type { Merge } from "./split.ts";
 
@@ -13,6 +14,7 @@ const CODE_REPOS = [
 /** Work on these isn't part of the next code change, so their merges end it without a comment. */
 const OTHER_REPOS = ["go-game-domain", "go-game-org-ai"];
 const MOST_RECENT_PULL_REQUESTS = 100;
+const MOST_COMMENTED_PULL_REQUESTS = 1000;
 /** The clocks of GitHub and this computer differ a little. */
 const CLOCK_DIFFERENCE_IN_MILLISECONDS = 5_000;
 const LONGEST_WAIT_FOR_MERGE_IN_MILLISECONDS = 60 * 60_000;
@@ -89,6 +91,40 @@ export function findMergesOf({ mergeCommands, text }: Session): Merge[] {
     )
     .map(({ url, mergedAt }) => ({ url, mergedAt: Date.parse(mergedAt) }))
     .toSorted((one, other) => one.mergedAt - other.mergedAt);
+}
+
+function listCommentsInRepo(repo: string, since: Date): PostedComment[][] {
+  const pullRequests: {
+    comments: { author: { login: string }; body: string }[];
+  }[] = JSON.parse(
+    runGh(
+      "pr",
+      "list",
+      "--repo",
+      `${OWNER}/${repo}`,
+      "--state",
+      "merged",
+      "--search",
+      `merged:>=${since.toISOString().slice(0, "YYYY-MM-DD".length)}`,
+      "--limit",
+      String(MOST_COMMENTED_PULL_REQUESTS),
+      "--json",
+      "comments",
+    ),
+  );
+  if (pullRequests.length >= MOST_COMMENTED_PULL_REQUESTS) {
+    throw new Error(
+      `${repo} has ${MOST_COMMENTED_PULL_REQUESTS} or more merged pull requests since ${since.toISOString()}, and GitHub's search returns no more. Cover fewer days.`,
+    );
+  }
+  return pullRequests.map(({ comments }) =>
+    comments.map(({ author, body }) => ({ author: author.login, body })),
+  );
+}
+
+/** The comments on each pull request merged in a code repo since that day. */
+export function listCommentsOfMerged(since: Date): PostedComment[][] {
+  return CODE_REPOS.flatMap((repo) => listCommentsInRepo(repo, since));
 }
 
 export function isInCodeRepo({ url }: Merge): boolean {

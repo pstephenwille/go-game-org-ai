@@ -1,0 +1,22 @@
+name: Publish agent costs
+description: Works out what the code repos' pull requests usually cost from the comments on them, and puts it on the calling repo's agent-costs branch, where a badge can read it. Needs a job that may write contents
+inputs:
+  token:
+    description: The calling workflow's token. It needs to write contents
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Summarize the posted costs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: node "$GITHUB_ACTION_PATH/../../agent-costs/src/summarize-costs-cli.ts" "$RUNNER_TEMP/agent-costs.json"
+    - name: Replace the summary on the agent-costs branch
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/publish-badge.sh" "$RUNNER_TEMP/agent-costs.json" agent-costs
